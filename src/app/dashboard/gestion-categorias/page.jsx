@@ -8,7 +8,6 @@ import Header from './components/Header';
 import Tabla from './components/Tabla';
 import ModalNuevaCategoria from './components/ModalNuevaCategoria';
 import ModalEditarCategoria from './components/ModalEditarCategoria';
-import ModalReglasComision from './components/ModalReglasComision';
 
 const containerVariants = {
     hidden: { opacity: 0, y: 10 },
@@ -30,17 +29,13 @@ const GestionCategorias = () => {
         loading,
         error,
         categoriaSeleccionada,
-        mostrarModalReglas,
         obtenerCategorias,
         crearCategoria,
         actualizarCategoria,
-        actualizarReglasComision,
         eliminarCategoria,
         reactivarCategoria,
         seleccionarCategoria,
         limpiarSeleccion,
-        abrirModalReglas,
-        cerrarModalReglas,
     } = useCategorias();
 
     const [mostrarModalNueva, setMostrarModalNueva] = useState(false);
@@ -71,15 +66,6 @@ const GestionCategorias = () => {
             limpiarSeleccion();
         } catch (error) {
             console.error('Error al editar categoría:', error);
-        }
-    };
-
-    const handleActualizarReglas = async (reglasComision) => {
-        try {
-            await actualizarReglasComision(categoriaSeleccionada.id, reglasComision);
-            cerrarModalReglas();
-        } catch (error) {
-            console.error('Error al actualizar reglas:', error);
         }
     };
 
@@ -115,7 +101,6 @@ const GestionCategorias = () => {
             animate="visible"
             className="min-h-screen p-1 space-y-1 text-gray-800"
         >
-            {/* ✅ Header siempre se renderiza; maneja su propio loading interno */}
             <motion.div variants={itemVariants}>
                 <Header
                     onNuevaCategoria={() => setMostrarModalNueva(true)}
@@ -132,7 +117,6 @@ const GestionCategorias = () => {
                 </motion.div>
             )}
 
-            {/* ✅ Tabla maneja su propio estado de carga (como sucursales) */}
             <motion.div variants={itemVariants}>
                 <Tabla
                     categorias={categorias}
@@ -140,7 +124,6 @@ const GestionCategorias = () => {
                     onEditar={abrirModalEditar}
                     onEliminar={handleEliminarCategoria}
                     onReactivar={handleReactivarCategoria}
-                    onReglasComision={abrirModalReglas}
                 />
             </motion.div>
 
@@ -159,14 +142,6 @@ const GestionCategorias = () => {
                 }}
                 categoria={categoriaSeleccionada}
                 onGuardar={handleEditarCategoria}
-                loading={loading}
-            />
-
-            <ModalReglasComision
-                isOpen={mostrarModalReglas}
-                onClose={cerrarModalReglas}
-                categoria={categoriaSeleccionada}
-                onGuardar={handleActualizarReglas}
                 loading={loading}
             />
         </motion.div>

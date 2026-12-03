@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, User, Loader2 } from 'lucide-react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 export default function ClienteSearch({ value, onChange, autoFocus = false }) {
     const [query, setQuery] = useState('');

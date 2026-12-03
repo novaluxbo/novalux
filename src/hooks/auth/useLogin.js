@@ -1,7 +1,6 @@
-// hooks/auth/useLogin.js
+// src/hooks/auth/useLogin.js
 import { useState } from 'react'
-import { supabase } from '@/lib/supabase/client'
-import bcrypt from 'bcryptjs'
+import { createClient } from '@/lib/supabase/client'
 
 /**
  * Escapa caracteres especiales de ILIKE (% y _) para que el usuario
@@ -22,48 +21,72 @@ export const useLogin = () => {
                 throw new Error('Usuario y contraseña son obligatorios')
             }
 
+            const supabase = createClient()
             const nombreLimpio = nombre.trim()
             const nombreEscapado = escaparILike(nombreLimpio)
 
-            // 🔍 Búsqueda case-insensitive con ILIKE
-            const { data: usersData, error: userError } = await supabase
+            // 1. Buscar email por nombre de usuario (ILIKE, case-insensitive)
+            const { data: usuariosData, error: userError } = await supabase
                 .from('usuarios')
-                .select(`
-                    *,
-                    roles (*),
-                    sucursales (*)
-                `)
+                .select('id, email, auth_id')
                 .ilike('nombre', nombreEscapado)
                 .eq('activo', true)
 
             if (userError) {
-                console.error('Error de Supabase:', userError)
+                console.error('Error buscando usuario:', userError)
                 throw new Error('Error al buscar usuario')
             }
 
-            if (!usersData || usersData.length === 0) {
+            if (!usuariosData || usuariosData.length === 0) {
                 throw new Error('Usuario no encontrado o inactivo')
             }
 
-            // 🔑 Verificar contraseña con cada usuario encontrado
-            // (puede haber homónimos: "Juan" y "juan")
-            let usuarioValido = null
+            // Puede haber homónimos: probar login con cada email
+            let authData = null
+            let authError = null
+            let usuarioEncontrado = null
 
-            for (const user of usersData) {
-                const isPasswordValid = await bcrypt.compare(password, user.clave)
-                if (isPasswordValid) {
-                    usuarioValido = user
+            for (const u of usuariosData) {
+                if (!u.email) continue
+
+                const { data, error: err } = await supabase.auth.signInWithPassword({
+                    email: u.email,
+                    password,
+                })
+
+                if (!err) {
+                    authData = data
+                    usuarioEncontrado = u
                     break
                 }
+                authError = err
             }
 
-            if (!usuarioValido) {
-                throw new Error('Contraseña incorrecta')
+            if (!authData || !usuarioEncontrado) {
+                throw new Error(
+                    authError?.message?.includes('Invalid login')
+                        ? 'Contraseña incorrecta'
+                        : 'Credenciales inválidas'
+                )
             }
 
-            // Remover contraseña por seguridad
-            const { clave, ...userWithoutPassword } = usuarioValido
+            // 2. Cargar usuario completo desde `usuarios` (con roles y sucursales)
+            const { data: fullUser, error: fullError } = await supabase
+                .from('usuarios')
+                .select(`
+                    *,
+                    roles:rol_id (*),
+                    sucursales:sucursal_id (*)
+                `)
+                .eq('id', usuarioEncontrado.id)
+                .single()
 
+            if (fullError || !fullUser) {
+                throw new Error('Error cargando datos del usuario')
+            }
+
+            // 3. Remover `clave` (legacy, ya no se usa)
+            const { clave, ...userWithoutPassword } = fullUser
             return userWithoutPassword
 
         } catch (err) {

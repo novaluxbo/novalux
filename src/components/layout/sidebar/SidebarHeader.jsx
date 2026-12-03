@@ -1,11 +1,11 @@
-// components/layout/sidebar/SidebarHeader.jsx
+// src/components/layout/sidebar/SidebarHeader.jsx
 "use client"
 
 import { MapPin } from 'lucide-react'
 import { useSucursal } from '@/contexts/SucursalContext'
-import { useMultiLocalStorageListener } from '@/hooks/listener/useLocalStorageListener'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useCallback, useMemo, memo, useEffect, useRef } from 'react'
-import AnimatedLogo from './AnimatedLogo'   // ✅ nuevo import
+import AnimatedLogo from './AnimatedLogo'
 
 const SidebarHeader = memo(({ isCollapsed }) => {
     const {
@@ -14,6 +14,8 @@ const SidebarHeader = memo(({ isCollapsed }) => {
         loading,
         selectSucursal
     } = useSucursal()
+
+    const currentUser = useCurrentUser()
 
     // ✅ Ref para poder cerrar el dropdown nativo programáticamente
     const selectRef = useRef(null)
@@ -26,19 +28,10 @@ const SidebarHeader = memo(({ isCollapsed }) => {
         }
     }, [sucursales, selectSucursal])
 
-    const { values: localStorageValues } = useMultiLocalStorageListener([
-        'currentUser',
-        'sucursalSeleccionada'
-    ]);
-
-    const currentUser = useMemo(() => {
-        return localStorageValues.currentUser || null;
-    }, [localStorageValues.currentUser]);
-
-    const isSupervisorOrAdmin = useMemo(() => {
-        const userRole = currentUser?.roles?.nombre?.toLowerCase();
-        return userRole === 'admin' || userRole === 'supervisor';
-    }, [currentUser]);
+    // ✅ Solo admin puede cambiar de sucursal
+    const puedeCambiarSucursal = useMemo(() => {
+        return currentUser?.roles?.nombre?.toLowerCase() === 'admin'
+    }, [currentUser])
 
     // ✅ Cerrar el dropdown nativo cuando el sidebar se colapsa
     useEffect(() => {
@@ -59,35 +52,35 @@ const SidebarHeader = memo(({ isCollapsed }) => {
         return () => document.removeEventListener('mousedown', handleClickOutside)
     }, [])
 
+    // Autoselección inicial de sucursal
     useEffect(() => {
         if (!sucursalSeleccionada && currentUser && sucursales.length > 0 && !loading) {
-            if (isSupervisorOrAdmin) {
-                const primeraSucursalActiva = sucursales.find(s => s.activo === true || s.activo === 1);
+            if (puedeCambiarSucursal) {
+                const primeraSucursalActiva = sucursales.find(s => s.activo === true || s.activo === 1)
                 if (primeraSucursalActiva) {
-                    selectSucursal(primeraSucursalActiva.id, primeraSucursalActiva.nombre);
+                    selectSucursal(primeraSucursalActiva.id, primeraSucursalActiva.nombre)
                 }
             } else {
-                const userSucursalId = currentUser?.sucursal_id;
-                const userSucursal = sucursales.find(s => s.id === userSucursalId && (s.activo === true || s.activo === 1));
+                const userSucursalId = currentUser?.sucursal_id
+                const userSucursal = sucursales.find(s => s.id === userSucursalId && (s.activo === true || s.activo === 1))
 
                 if (userSucursal) {
-                    selectSucursal(userSucursal.id, userSucursal.nombre);
+                    selectSucursal(userSucursal.id, userSucursal.nombre)
                 } else if (sucursales.length > 0) {
-                    const primeraSucursal = sucursales.find(s => s.activo === true || s.activo === 1);
+                    const primeraSucursal = sucursales.find(s => s.activo === true || s.activo === 1)
                     if (primeraSucursal) {
-                        selectSucursal(primeraSucursal.id, primeraSucursal.nombre);
+                        selectSucursal(primeraSucursal.id, primeraSucursal.nombre)
                     }
                 }
             }
         }
-    }, [currentUser, sucursales, loading, sucursalSeleccionada, selectSucursal, isSupervisorOrAdmin]);
+    }, [currentUser, sucursales, loading, sucursalSeleccionada, selectSucursal, puedeCambiarSucursal])
 
     return (
         <div className="border-b border-emerald-800 bg-gradient-to-r from-emerald-900 to-emerald-950">
             {/* Header con altura fija */}
             <div className={`${isCollapsed ? 'py-3 px-4' : 'py-4 px-6'} transition-all duration-200`}>
                 <div className="flex items-center gap-3">
-                    {/* ✅ Logo animado (reemplaza el <img> estático) */}
                     <div className="bg-emerald-50 p-2 rounded-xl flex-shrink-0">
                         <AnimatedLogo isCollapsed={isCollapsed} />
                     </div>
@@ -103,8 +96,8 @@ const SidebarHeader = memo(({ isCollapsed }) => {
                 </div>
             </div>
 
-            {/* Selector de sucursal */}
-            {isSupervisorOrAdmin && (
+            {/* Selector de sucursal (solo admin) */}
+            {puedeCambiarSucursal && (
                 <div className={`overflow-hidden transition-all duration-200 ${isCollapsed ? 'max-h-0 opacity-0' : 'max-h-32 opacity-100'}`}>
                     <div className="px-4 pb-4">
                         <div className="bg-emerald-800/50 backdrop-blur-sm rounded-lg p-3 border border-emerald-700">
@@ -129,12 +122,12 @@ const SidebarHeader = memo(({ isCollapsed }) => {
                                     <option value="">Seleccionar sucursal</option>
                                     {sucursales
                                         .filter(sucursal => {
-                                            if (!sucursal?.activo) return false;
-                                            const userRole = currentUser?.roles?.nombre;
-                                            if (!userRole) return false;
-                                            if (userRole === 'admin') return true;
-                                            const userSucursalId = currentUser?.sucursal_id;
-                                            return sucursal.id === userSucursalId;
+                                            if (!sucursal?.activo) return false
+                                            const userRole = currentUser?.roles?.nombre
+                                            if (!userRole) return false
+                                            if (userRole === 'admin') return true
+                                            const userSucursalId = currentUser?.sucursal_id
+                                            return sucursal.id === userSucursalId
                                         })
                                         .map((sucursal) => (
                                             <option key={sucursal.id} value={sucursal.id}>
@@ -149,7 +142,7 @@ const SidebarHeader = memo(({ isCollapsed }) => {
             )}
         </div>
     )
-});
+})
 
 SidebarHeader.displayName = 'SidebarHeader';
 

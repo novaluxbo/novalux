@@ -6,10 +6,8 @@ import {
     PlusCircleIcon,
     TagIcon,
     PowerIcon,
-    CurrencyDollarIcon,
     ExclamationCircleIcon,
-    CheckCircleIcon,
-    InformationCircleIcon
+    CheckCircleIcon
 } from '@heroicons/react/24/outline';
 
 const ModalNuevaCategoria = ({ isOpen, onClose, onGuardar, loading }) => {
@@ -37,7 +35,6 @@ const ModalNuevaCategoria = ({ isOpen, onClose, onGuardar, loading }) => {
             [name]: type === 'checkbox' ? checked : value
         }));
 
-        // Limpiar error del campo
         if (errors[name]) {
             setErrors(prev => ({ ...prev, [name]: '' }));
         }
@@ -55,12 +52,12 @@ const ModalNuevaCategoria = ({ isOpen, onClose, onGuardar, loading }) => {
         setErrors(newErrors);
         return Object.keys(newErrors).length === 0;
     };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
 
         if (!validateForm()) return;
 
-        // Preparar datos para enviar (sin reglas_comision)
         const categoriaData = {
             nombre: formData.nombre.trim(),
             activo: formData.activo
@@ -68,7 +65,6 @@ const ModalNuevaCategoria = ({ isOpen, onClose, onGuardar, loading }) => {
 
         const result = await onGuardar(categoriaData);
 
-        // Validar que result existe antes de usarlo
         if (result && result.success) {
             setSuccess('Categoría creada exitosamente');
             setTimeout(() => {
@@ -78,7 +74,6 @@ const ModalNuevaCategoria = ({ isOpen, onClose, onGuardar, loading }) => {
         } else if (result && result.errors) {
             setErrors(result.errors);
         } else {
-            // Manejar caso donde result es undefined o no tiene la estructura esperada
             console.error('Error: onGuardar no devolvió un resultado válido', result);
             setErrors({ general: 'Error al procesar la solicitud' });
         }
@@ -89,73 +84,36 @@ const ModalNuevaCategoria = ({ isOpen, onClose, onGuardar, loading }) => {
         onClose();
     };
 
-    // Animaciones
     const modalVariants = {
-        hidden: {
-            opacity: 0,
-            scale: 0.95,
-            y: 20
-        },
+        hidden: { opacity: 0, scale: 0.95, y: 20 },
         visible: {
-            opacity: 1,
-            scale: 1,
-            y: 0,
-            transition: {
-                duration: 0.3,
-                ease: "easeOut"
-            }
+            opacity: 1, scale: 1, y: 0,
+            transition: { duration: 0.3, ease: "easeOut" }
         },
-        exit: {
-            opacity: 0,
-            scale: 0.95,
-            y: 20,
-            transition: {
-                duration: 0.2
-            }
-        }
+        exit: { opacity: 0, scale: 0.95, y: 20, transition: { duration: 0.2 } }
     };
 
     const backdropVariants = {
         hidden: { opacity: 0 },
-        visible: {
-            opacity: 1,
-            transition: {
-                duration: 0.3
-            }
-        },
-        exit: {
-            opacity: 0,
-            transition: {
-                duration: 0.2
-            }
-        }
+        visible: { opacity: 1, transition: { duration: 0.3 } },
+        exit: { opacity: 0, transition: { duration: 0.2 } }
     };
 
     const formVariants = {
         hidden: { opacity: 0 },
         visible: {
             opacity: 1,
-            transition: {
-                staggerChildren: 0.1,
-                delayChildren: 0.1
-            }
+            transition: { staggerChildren: 0.1, delayChildren: 0.1 }
         }
     };
 
     const itemVariants = {
         hidden: { opacity: 0, y: 10 },
-        visible: {
-            opacity: 1,
-            y: 0,
-            transition: { duration: 0.3 }
-        }
+        visible: { opacity: 1, y: 0, transition: { duration: 0.3 } }
     };
 
     const inputFocusVariants = {
-        focus: {
-            scale: 1.02,
-            transition: { duration: 0.2 }
-        }
+        focus: { scale: 1.02, transition: { duration: 0.2 } }
     };
 
     if (!isOpen) return null;
@@ -325,35 +283,6 @@ const ModalNuevaCategoria = ({ isOpen, onClose, onGuardar, loading }) => {
                                         </div>
                                     </label>
                                 </motion.div>
-                            </motion.div>
-
-                            {/* Información sobre Comisiones */}
-                            <motion.div
-                                variants={itemVariants}
-                                className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-4"
-                            >
-                                <div className="flex items-start space-x-3">
-                                    <CurrencyDollarIcon className="h-5 w-5 text-blue-500 mt-0.5 flex-shrink-0" />
-                                    <div>
-                                        <h4 className="text-sm font-semibold text-blue-800 mb-2">
-                                            Configuración de Comisiones
-                                        </h4>
-                                        <div className="space-y-2">
-                                            <div className="flex items-center text-xs text-blue-700">
-                                                <InformationCircleIcon className="h-3 w-3 mr-1 flex-shrink-0" />
-                                                <p>
-                                                    Las reglas de comisión se podrán configurar después de crear la categoría.
-                                                </p>
-                                            </div>
-                                            <div className="flex items-center text-xs text-blue-600">
-                                                <InformationCircleIcon className="h-3 w-3 mr-1 flex-shrink-0" />
-                                                <p>
-                                                    Usa el botón "Reglas" en la tabla de categorías para configurar.
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
                             </motion.div>
 
                             {/* Botones */}

@@ -1,6 +1,8 @@
 // src/app/dashboard/ventas/hooks/useVentaCreate.js
 import { useCallback, useState } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 export function useVentaCreate({ currentUser } = {}) {
     const [creando, setCreando] = useState(false);
@@ -13,19 +15,63 @@ export function useVentaCreate({ currentUser } = {}) {
         metodoPago,
         comprobanteUrl,
         notaCabecera,
+        sucursalId, // ✅ nuevo: sucursal efectiva (seleccionada para admin)
     }) => {
         if (!currentUser?.id) throw new Error('No hay usuario autenticado');
-        if (!currentUser?.sucursal_id)
-            throw new Error('Tu usuario no tiene sucursal asignada');
+
+        // ✅ Usar sucursalId si viene, si no la del usuario
+        const sucursalEfectiva = sucursalId || currentUser?.sucursal_id;
+        if (!sucursalEfectiva) {
+            setCreando(false);
+            return {
+                success: false,
+                error: 'No hay sucursal seleccionada. Elegí una sucursal en el sidebar.',
+            };
+        }
+
         if (!cliente?.id) throw new Error('Debés seleccionar un cliente');
         if (!items?.length) throw new Error('El carrito está vacío');
         if (!tipoCliente) throw new Error('Debés indicar el tipo de cliente');
-        if (!comprobanteUrl)
-            throw new Error('Debés subir el comprobante de la venta');
 
         setCreando(true);
         setError(null);
 
+        // 1) Agrupar cantidades por producto
+        const cantidadesPorProducto = new Map();
+        for (const item of items) {
+            const pid = item.producto_id;
+            const cant = Number(item.cantidad) || 0;
+            cantidadesPorProducto.set(pid, (cantidadesPorProducto.get(pid) || 0) + cant);
+        }
+
+        // 2) Validar stock antes de insertar
+        const productoIds = [...cantidadesPorProducto.keys()];
+        const { data: stocks, error: stockErr } = await supabase
+            .from('productos_stock')
+            .select('producto_id, stock_actual')
+            .eq('sucursal_id', sucursalEfectiva)
+            .in('producto_id', productoIds);
+
+        if (stockErr) {
+            setCreando(false);
+            return { success: false, error: 'Error consultando stock' };
+        }
+
+        const stockMap = new Map((stocks || []).map(s => [s.producto_id, s.stock_actual]));
+
+        for (const [pid, cantNecesaria] of cantidadesPorProducto.entries()) {
+            const stockDisponible = stockMap.get(pid) ?? 0;
+            if (cantNecesaria > stockDisponible) {
+                const prodNombre = items.find(i => i.producto_id === pid)?.nombre_producto || `ID ${pid}`;
+                setCreando(false);
+                return {
+                    success: false,
+                    error: `Stock insuficiente para "${prodNombre}". Disponible: ${stockDisponible}, solicitado: ${cantNecesaria}`,
+                };
+            }
+        }
+
+        // 3) Insertar ventas
         try {
             const ahora = new Date().toISOString();
 
@@ -61,16 +107,15 @@ export function useVentaCreate({ currentUser } = {}) {
                     descuento_venta: descuentoLinea,
                     monto_total: montoTotal,
                     vendedor_id: currentUser.id,
-                    sucursal_id: currentUser.sucursal_id,
+                    sucursal_id: sucursalEfectiva, // ✅ sucursal efectiva
                     metodo_pago: metodoPago,
-                    comprobante_url: comprobanteUrl,
+                    comprobante_url: comprobanteUrl || null,
                     depositado: false,
                     nota_individual: notaCabecera || item.nota_individual || null,
                     estado: 'activa',
                 };
             });
 
-            // ✅ Devolvemos las filas COMPLETAS con el id que asignó la BD
             const { data, error: err } = await supabase
                 .from('ventas')
                 .insert(filas)
@@ -87,6 +132,39 @@ export function useVentaCreate({ currentUser } = {}) {
                 `);
 
             if (err) throw err;
+
+            // 4) Descontar stock atómicamente
+            const erroresStock = [];
+            for (const [pid, cant] of cantidadesPorProducto.entries()) {
+                const { data: ok, error: rpcErr } = await supabase.rpc('descontar_stock', {
+                    p_producto_id: pid,
+                    p_sucursal_id: sucursalEfectiva,
+                    p_cantidad: cant,
+                });
+                if (rpcErr || ok === false) {
+                    erroresStock.push({ producto_id: pid, error: rpcErr?.message || 'Sin stock' });
+                }
+            }
+
+            if (erroresStock.length > 0) {
+                // Rollback manual
+                for (const [pid, cant] of cantidadesPorProducto.entries()) {
+                    const yaFallo = erroresStock.some(e => e.producto_id === pid);
+                    if (!yaFallo) {
+                        await supabase.rpc('devolver_stock', {
+                            p_producto_id: pid,
+                            p_sucursal_id: sucursalEfectiva,
+                            p_cantidad: cant,
+                        });
+                    }
+                }
+                const idsInsertados = (data || []).map(v => v.id);
+                if (idsInsertados.length > 0) {
+                    await supabase.from('ventas').delete().in('id', idsInsertados);
+                }
+                throw new Error('No se pudo descontar el stock. Venta cancelada.');
+            }
+
             return { success: true, ventasCreadas: data || [] };
         } catch (err) {
             setError(err.message || 'Error al crear la venta');

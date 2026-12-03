@@ -30,7 +30,7 @@ export default function ModalComisionesPorUsuario({ abierto, onCerrar }) {
         mesSeleccionado,
         cambiarMes,
         obtenerMesesDisponibles,
-        obtenerMisVentas, // ← IMPORTANTE: agregar esta función
+        obtenerMisVentas,
         productosExcluidos
     } = useVentasEstadisticas();
 
@@ -51,7 +51,6 @@ export default function ModalComisionesPorUsuario({ abierto, onCerrar }) {
     useEffect(() => {
         if (abierto) {
             setMesesDisponibles(obtenerMesesDisponibles());
-            // Forzar recarga de datos al abrir el modal
             refrescarDatos();
         }
     }, [abierto]);
@@ -68,9 +67,6 @@ export default function ModalComisionesPorUsuario({ abierto, onCerrar }) {
         await cambiarMes(fecha);
     };
 
-    // Resto del código igual...
-    // (mantén todas las demás funciones y el renderizado igual)
-
     // Extraer todas las categorías únicas
     const todasLasCategorias = useMemo(() => {
         if (!ventas || ventas.length === 0) return [];
@@ -79,8 +75,7 @@ export default function ModalComisionesPorUsuario({ abierto, onCerrar }) {
             usuario.categorias?.forEach(cat => {
                 if (cat.categoria_nombre) {
                     categoriasMap.set(cat.categoria_nombre, {
-                        nombre: cat.categoria_nombre,
-                        reglas_comision: cat.reglas_comision
+                        nombre: cat.categoria_nombre
                     });
                 }
             });
@@ -323,7 +318,6 @@ export default function ModalComisionesPorUsuario({ abierto, onCerrar }) {
                                     </div>
                                 ) : (
                                     <div className="min-w-full">
-                                        {/* Tabla - mantener igual */}
                                         <table className="min-w-full text-sm">
                                             <thead className="bg-gray-100 sticky top-0">
                                                 <tr className="border-b border-gray-200">

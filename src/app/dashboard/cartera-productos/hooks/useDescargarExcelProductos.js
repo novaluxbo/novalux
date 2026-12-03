@@ -3,9 +3,12 @@
 
 import { useState } from 'react';
 import * as XLSX from 'xlsx-js-style';
-import { supabase } from '@/lib/supabase/client';
-import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
+import { createClient } from '@/lib/supabase/client';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { usePermisos } from '@/hooks/usePermisos';
 import { formatearFechaVencimiento } from '@/utils/fechasProducto';
+
+const supabase = createClient()
 
 // ============================================================
 // UTILIDADES
@@ -49,11 +52,6 @@ const productoAFila = (producto, index) => {
             : '',
         'Stock Actual': producto.stock_actual ?? '',
         'Stock Mínimo': producto.stock_minimo ?? '',
-        'Comisión': producto.comision_variable
-            ? parseFloat(producto.comision_variable)
-            : producto.categorias?.reglas_comision?.comision_base
-                ? parseFloat(producto.categorias.reglas_comision.comision_base)
-                : '',
         'Fecha Vencimiento': producto.fecha_vencimiento
             ? formatearFechaVencimiento(producto.fecha_vencimiento)
             : '',
@@ -85,9 +83,9 @@ const aplicarFiltros = (productos, { filtro = '', categoriaFiltro = '', soloActi
 // ============================================================
 
 const COLORES = {
-    headerBg: '1E40AF',      // azul oscuro
+    headerBg: '1E40AF',
     headerText: 'FFFFFF',
-    subHeaderBg: 'DBEAFE',   // azul claro
+    subHeaderBg: 'DBEAFE',
     borderColor: 'BFDBFE',
     zebraBg: 'F8FAFC',
     successBg: 'D1FAE5',
@@ -100,7 +98,6 @@ const COLORES = {
     infoText: '1E40AF'
 };
 
-// Ancho por columna (en caracteres)
 const ANCHOS_COLUMNAS = {
     'N°': 6,
     'Código': 14,
@@ -112,7 +109,6 @@ const ANCHOS_COLUMNAS = {
     'Precio Mayorista': 16,
     'Stock Actual': 12,
     'Stock Mínimo': 13,
-    'Comisión': 12,
     'Fecha Vencimiento': 18,
     'Días Restantes': 20,
     'Activo': 8
@@ -120,7 +116,6 @@ const ANCHOS_COLUMNAS = {
 
 const COLUMNAS = Object.keys(ANCHOS_COLUMNAS);
 
-// Estilo base de celda
 const estiloCelda = (extra = {}) => ({
     font: { name: 'Calibri', sz: 10, color: { rgb: '1F2937' } },
     alignment: { vertical: 'center', horizontal: 'left', wrapText: true },
@@ -133,7 +128,6 @@ const estiloCelda = (extra = {}) => ({
     ...extra
 });
 
-// Estilo del encabezado
 const estiloHeader = () => ({
     font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: COLORES.headerText } },
     fill: { fgColor: { rgb: COLORES.headerBg } },
@@ -146,42 +140,28 @@ const estiloHeader = () => ({
     }
 });
 
-// ============================================================
-// CONSTRUCCIÓN DE HOJA CON ESTILOS
-// ============================================================
-
 const construirHojaConEstilos = (filas, nombreHoja = 'Productos') => {
     if (filas.length === 0) {
-        // Hoja vacía con encabezados
         const wsVacia = XLSX.utils.aoa_to_sheet([COLUMNAS]);
         aplicarEstilosHoja(wsVacia, 0, COLUMNAS.length, 0);
         wsVacia['!cols'] = COLUMNAS.map(col => ({ wch: ANCHOS_COLUMNAS[col] }));
         return wsVacia;
     }
 
-    // Crear hoja desde JSON
     const ws = XLSX.utils.json_to_sheet(filas, { header: COLUMNAS });
-
-    // Aplicar estilos
     aplicarEstilosHoja(ws, filas.length, COLUMNAS.length, 0);
-
-    // Ancho de columnas
     ws['!cols'] = COLUMNAS.map(col => ({ wch: ANCHOS_COLUMNAS[col] }));
-
-    // Altura de filas
-    ws['!rows'] = [{ hpt: 24 }]; // header
+    ws['!rows'] = [{ hpt: 24 }];
     for (let i = 0; i < filas.length; i++) {
         ws['!rows'].push({ hpt: 20 });
     }
 
-    // Auto-filtro en el encabezado
     const rango = XLSX.utils.decode_range(ws['!ref']);
     ws['!autofilter'] = { ref: XLSX.utils.encode_range(rango) };
 
     return ws;
 };
 
-// Aplica estilos a todas las celdas
 const aplicarEstilosHoja = (ws, numFilas, numColumnas, filaInicio) => {
     const rango = XLSX.utils.decode_range(ws['!ref']);
 
@@ -192,7 +172,6 @@ const aplicarEstilosHoja = (ws, numFilas, numColumnas, filaInicio) => {
             if (!cell) continue;
 
             if (R === filaInicio) {
-                // Encabezado
                 cell.s = estiloHeader();
                 continue;
             }
@@ -200,17 +179,12 @@ const aplicarEstilosHoja = (ws, numFilas, numColumnas, filaInicio) => {
             const colName = COLUMNAS[C];
             const esFilaPar = (R - filaInicio) % 2 === 0;
 
-            // Alineación por tipo de columna
             let horizontal = 'left';
             if (colName === 'N°' || colName === 'Activo') horizontal = 'center';
             if (colName === 'Precio' || colName === 'Precio Mayorista' ||
-                colName === 'Stock Actual' || colName === 'Stock Mínimo' ||
-                colName === 'Comisión') horizontal = 'right';
+                colName === 'Stock Actual' || colName === 'Stock Mínimo') horizontal = 'right';
 
-            // Fondo base (zebra)
             let fill = esFilaPar ? COLORES.zebraBg : 'FFFFFF';
-
-            // Estilos condicionales
             let font = { name: 'Calibri', sz: 10, color: { rgb: '1F2937' } };
 
             if (colName === 'Activo') {
@@ -243,7 +217,7 @@ const aplicarEstilosHoja = (ws, numFilas, numColumnas, filaInicio) => {
                         font.color = { rgb: COLORES.warningText };
                         font.bold = true;
                     } else if (!isNaN(dias) && dias <= 30) {
-                        fill = 'FEF9C3'; // amarillo muy claro
+                        fill = 'FEF9C3';
                         font.color = { rgb: '854D0E' };
                     } else {
                         fill = COLORES.successBg;
@@ -253,12 +227,6 @@ const aplicarEstilosHoja = (ws, numFilas, numColumnas, filaInicio) => {
                     fill = COLORES.successBg;
                     font.color = { rgb: COLORES.successText };
                 }
-            }
-
-            if (colName === 'Comisión' && cell.v) {
-                fill = COLORES.infoBg;
-                font.color = { rgb: COLORES.infoText };
-                font.bold = true;
             }
 
             cell.s = estiloCelda({
@@ -277,12 +245,12 @@ const aplicarEstilosHoja = (ws, numFilas, numColumnas, filaInicio) => {
 export const useDescargarExcelProductos = () => {
     const [descargando, setDescargando] = useState(false);
     const [error, setError] = useState(null);
-    const { values } = useMultiLocalStorageListener(["currentUser"]);
-    const { currentUser } = values;
+    const currentUser = useCurrentUser();
+    const { puede } = usePermisos();
 
-    const esAdmin = currentUser?.roles?.nombre === 'admin';
+    // Admin (o quien tenga permiso de ver todas las sucursales) ve todo
+    const esAdmin = puede('reportes.stock');
 
-    // ✅ PROMOTOR: solo lo que ve en la tabla
     const descargarPromotor = ({ productosVisibles, filtros }) => {
         const productosFiltrados = aplicarFiltros(productosVisibles, filtros);
         const filas = productosFiltrados.map((p, i) => productoAFila(p, i));
@@ -295,7 +263,6 @@ export const useDescargarExcelProductos = () => {
         XLSX.writeFile(wb, nombreArchivo, { cellStyles: true });
     };
 
-    // ✅ ADMIN: todas las sucursales
     const descargarAdmin = async ({ filtros }) => {
         const { data: sucursales, error: errSuc } = await supabase
             .from('sucursales')
@@ -314,8 +281,8 @@ export const useDescargarExcelProductos = () => {
                 *,
                 producto:producto_id (
                     id, codigo, nombre, descripcion, precio, precio_mayorista,
-                    fecha_vencimiento, costo, comision_variable, activo,
-                    categoria_id, categorias ( id, nombre, reglas_comision )
+                    fecha_vencimiento, costo, activo,
+                    categoria_id, categorias ( id, nombre )
                 )
             `)
             .order('producto(codigo)', { ascending: true });
@@ -341,7 +308,6 @@ export const useDescargarExcelProductos = () => {
                     precio: item.producto.precio,
                     precio_mayorista: item.producto.precio_mayorista,
                     fecha_vencimiento: item.producto.fecha_vencimiento,
-                    comision_variable: item.producto.comision_variable,
                     activo: item.producto.activo,
                     stock_actual: item.stock_actual,
                     stock_minimo: item.stock_minimo,
@@ -352,7 +318,6 @@ export const useDescargarExcelProductos = () => {
 
         const wb = XLSX.utils.book_new();
 
-        // Hoja principal: Todas las Sucursales
         const todasLasFilas = [];
         sucursales.forEach(sucursal => {
             const productosSuc = aplicarFiltros(productosPorSucursal[sucursal.id], filtros);
@@ -364,7 +329,6 @@ export const useDescargarExcelProductos = () => {
         const wsTodas = construirHojaConEstilos(todasLasFilas, 'Todas las Sucursales');
         XLSX.utils.book_append_sheet(wb, wsTodas, 'Todas las Sucursales');
 
-        // Una hoja por sucursal
         sucursales.forEach(sucursal => {
             const productosSuc = aplicarFiltros(productosPorSucursal[sucursal.id], filtros);
             const filas = productosSuc.map((p, i) => productoAFila(p, i));

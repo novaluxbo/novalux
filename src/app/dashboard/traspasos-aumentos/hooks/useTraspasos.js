@@ -1,6 +1,8 @@
 // hooks/useTraspasos.js
 import { useState, useCallback } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 const TIPO_MOVIMIENTO = {
     ENTRADA_STOCK: 'entrada_stock',

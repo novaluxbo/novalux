@@ -4,7 +4,9 @@ import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Download, Filter, RotateCcw, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 const inputClass =
     'px-2.5 py-1.5 bg-emerald-800 border border-emerald-700 rounded-lg text-xs text-emerald-50 placeholder-emerald-400 focus:outline-none focus:ring-1 focus:ring-amber-400 focus:border-amber-400 transition-colors';

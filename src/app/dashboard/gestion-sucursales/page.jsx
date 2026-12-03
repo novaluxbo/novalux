@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useSucursal } from '@/contexts/SucursalContext';
-import { useMultiLocalStorageListener } from '@/hooks/listener/useLocalStorageListener';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import SucursalesTable from './components/SucursalesTable';
 import Header from './components/Header';
 import NuevoSucursal from './components/NuevoSucursal';
@@ -12,8 +12,7 @@ export default function GestionSucursales() {
     const [vistaActual, setVistaActual] = useState('lista');
     const [sucursalEditando, setSucursalEditando] = useState(null);
 
-    const { values } = useMultiLocalStorageListener(['currentUser']);
-    const currentUser = values.currentUser;
+    const currentUser = useCurrentUser();
 
     const {
         sucursales,

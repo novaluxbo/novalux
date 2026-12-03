@@ -1,14 +1,20 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
-import { supabase } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/client";
 import { getItem, setItem, removeItem } from "@/lib/storage";
 import { useAuth } from "@/contexts/AuthContext";
 
 const SucursalContext = createContext(undefined);
 
 export function SucursalProvider({ children }) {
+    const supabase = createClient();
     const { user } = useAuth();
+
+    // 👇 Extraemos el id para usarlo como dep estable.
+    //    `user` cambia de referencia cuando Supabase re-valida la sesión en foco,
+    //    pero `user.id` no cambia. Así evitamos re-fetches en cascada.
+    const userId = user?.id;
 
     const [sucursalSeleccionada, setSucursalSeleccionada] = useState(null);
     const [sucursales, setSucursales] = useState([]);
@@ -17,15 +23,17 @@ export function SucursalProvider({ children }) {
     // ================================
     // 🔵 GET - Obtener todas las sucursales
     // ================================
-    const fetchSucursales = useCallback(async () => {
+    const fetchSucursales = useCallback(async ({ silent = false } = {}) => {
         // ⛔ Guard: no fetchear ni escribir si no hay sesión
-        if (!user) {
+        if (!userId) {
             setLoading(false);
             return;
         }
 
         try {
-            setLoading(true);
+            // 👇 `silent` evita el parpadeo en refetch (crear/editar/eliminar).
+            //    Solo la carga inicial pone loading=true.
+            if (!silent) setLoading(true);
 
             const { data, error } = await supabase
                 .from("sucursales")
@@ -40,23 +48,23 @@ export function SucursalProvider({ children }) {
             console.error("Error fetching sucursales:", error);
 
             // Fallback local (solo si hay user)
-            if (user) {
+            if (userId) {
                 const saved = getItem("sucursales");
                 if (Array.isArray(saved)) {
                     setSucursales(saved);
                 }
             }
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
-    }, [user]);
+    }, [userId]);
 
     // ================================
     // INIT: cargar sucursal seleccionada + fetch sucursales
     // ================================
     useEffect(() => {
         // ⛔ Si no hay user, no inicializar nada (evita reescribir storage tras logout)
-        if (!user) {
+        if (!userId) {
             setSucursalSeleccionada(null);
             setSucursales([]);
             setLoading(false);
@@ -77,9 +85,7 @@ export function SucursalProvider({ children }) {
         }
 
         fetchSucursales();
-    }, [user, fetchSucursales]);
-
-    // ... (todo igual hasta createSucursal)
+    }, [userId, fetchSucursales]);
 
     // ================================
     // 🟢 CREATE
@@ -88,10 +94,10 @@ export function SucursalProvider({ children }) {
         nombre,
         direccion = null,
         telefono = null,
-        activo = true,        // ✅ ahora respeta el toggle del form
+        activo = true,
         usuarioId
     }) => {
-        if (!user) return { success: false, error: "No autenticado" };
+        if (!userId) return { success: false, error: "No autenticado" };
         try {
             const { data, error } = await supabase
                 .from("sucursales")
@@ -99,7 +105,7 @@ export function SucursalProvider({ children }) {
                     nombre,
                     direccion,
                     telefono,
-                    activo,                                  // ✅ antes era hardcodeado true
+                    activo,
                     usuario_creacion: usuarioId ?? null,
                     created_at: new Date(),
                 }])
@@ -107,20 +113,20 @@ export function SucursalProvider({ children }) {
 
             if (error) throw error;
 
-            await fetchSucursales();
+            // 👇 silent: no parpadea la tabla de inventarios ni otras vistas
+            await fetchSucursales({ silent: true });
             return { success: true, data };
         } catch (error) {
             console.error("Error creating sucursal:", error);
             return { success: false, error };
         }
-    }, [fetchSucursales, user]);
+    }, [fetchSucursales, userId]);
 
-    // ... (el resto igual)
     // ================================
     // 🟡 UPDATE
     // ================================
     const updateSucursal = useCallback(async (id, { nombre, direccion, telefono, activo, usuarioId }) => {
-        if (!user) return { success: false, error: "No autenticado" };
+        if (!userId) return { success: false, error: "No autenticado" };
         try {
             const { data, error } = await supabase
                 .from("sucursales")
@@ -137,7 +143,7 @@ export function SucursalProvider({ children }) {
 
             if (error) throw error;
 
-            await fetchSucursales();
+            await fetchSucursales({ silent: true });
 
             // ✅ Si actualicé la sucursal seleccionada, refrescamos su nombre
             if (sucursalSeleccionada?.id === id && nombre) {
@@ -151,13 +157,13 @@ export function SucursalProvider({ children }) {
             console.error("Error updating sucursal:", error);
             return { success: false, error };
         }
-    }, [fetchSucursales, sucursalSeleccionada, user]);
+    }, [fetchSucursales, sucursalSeleccionada, userId]);
 
     // ================================
     // 🔴 DELETE - Eliminación lógica
     // ================================
     const deleteSucursal = useCallback(async (id, usuarioId) => {
-        if (!user) return { success: false, error: "No autenticado" };
+        if (!userId) return { success: false, error: "No autenticado" };
         try {
             const { data, error } = await supabase
                 .from("sucursales")
@@ -171,7 +177,7 @@ export function SucursalProvider({ children }) {
 
             if (error) throw error;
 
-            await fetchSucursales();
+            await fetchSucursales({ silent: true });
 
             // Si borré la sucursal seleccionada → limpiar
             if (sucursalSeleccionada?.id === id) {
@@ -184,13 +190,13 @@ export function SucursalProvider({ children }) {
             console.error("Error deleting sucursal:", error);
             return { success: false, error };
         }
-    }, [fetchSucursales, sucursalSeleccionada, user]);
+    }, [fetchSucursales, sucursalSeleccionada, userId]);
 
     // ================================
     // Seleccionar sucursal
     // ================================
     const selectSucursal = useCallback((id, nombre) => {
-        if (!user) {
+        if (!userId) {
             console.warn("[SucursalContext] selectSucursal llamado sin sesión");
             return;
         }
@@ -201,7 +207,7 @@ export function SucursalProvider({ children }) {
         const data = { id, nombre: nombre || '' };
         setSucursalSeleccionada(data);
         setItem("sucursalSeleccionada", data);
-    }, [user]);
+    }, [userId]);
 
     // ✅ Memoizamos el value para evitar re-renders innecesarios en consumidores
     const value = useMemo(() => ({

@@ -1,8 +1,9 @@
-// src/app/dashboard/gestion-productos/components/Header.jsx
+// src/app/dashboard/cartera-productos/components/Header.jsx
 'use client';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { usePermisos } from '@/hooks/usePermisos';
 import { FaFileExcel, FaSpinner } from 'react-icons/fa';
 
 export default function Header({
@@ -13,8 +14,8 @@ export default function Header({
     onDescargarExcel,
     descargandoExcel,
 }) {
-    const { values } = useMultiLocalStorageListener(["currentUser"]);
-    const { currentUser } = values;
+    const currentUser = useCurrentUser();
+    const { puede } = usePermisos();
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
@@ -170,7 +171,7 @@ export default function Header({
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
                         onClick={onNuevoProducto}
-                        disabled={!sucursalSeleccionada || currentUser?.roles?.nombre !== 'admin'}
+                        disabled={!sucursalSeleccionada || !puede('productos.crear')}
                         className="flex items-center gap-2 bg-amber-400 hover:bg-amber-300 cursor-pointer text-emerald-950 px-3 sm:pl-3 sm:pr-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <div className="bg-emerald-950/20 p-1 sm:p-1.5 rounded-full">

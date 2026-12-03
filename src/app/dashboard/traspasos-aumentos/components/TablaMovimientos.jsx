@@ -1,18 +1,24 @@
-// components/TablaMovimientos.jsx
+// src/app/dashboard/traspasos-aumentos/components/TablaMovimientos.jsx
 'use client';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
 import { useTraspasos } from '../hooks/useTraspasos';
-import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
 import toast from 'react-hot-toast';
 import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import LoadingState from '@/components/ui/LoadingState';
 
-// Tipos de movimientos que queremos mostrar
+const supabase = createClient();
+
 const TIPOS_MOSTRAR = ['entrada_stock', 'traslado_sucursal'];
 
-export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger, onMovimientoAnulado }) {
+export default function TablaMovimientos({
+    sucursalSeleccionada,
+    refreshTrigger,
+    onMovimientoAnulado,
+    currentUser,
+    puedeAnular,
+}) {
     const [movimientos, setMovimientos] = useState([]);
     const [movimientosAgrupados, setMovimientosAgrupados] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -24,19 +30,14 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
     const [modalAnulacion, setModalAnulacion] = useState({ abierto: false, movimientoId: null, movimiento: null });
     const [diasExpandidos, setDiasExpandidos] = useState({});
     const { anularMovimiento, loading: anulandoLoading } = useTraspasos();
-    const { values } = useMultiLocalStorageListener(["currentUser"]);
-    const { currentUser } = values;
 
-    // ✅ Estado para el mes seleccionado
     const [mesSeleccionado, setMesSeleccionado] = useState(() => {
         const ahora = new Date();
         return new Date(ahora.getFullYear(), ahora.getMonth(), 1);
     });
 
-    // ✅ Estado para la lista de meses disponibles
     const [mesesDisponibles, setMesesDisponibles] = useState([]);
 
-    // ✅ Funciones de navegación
     const mesAnterior = () => {
         const nuevoMes = new Date(mesSeleccionado);
         nuevoMes.setMonth(nuevoMes.getMonth() - 1);
@@ -49,11 +50,8 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
         setMesSeleccionado(nuevoMes);
     };
 
-    const cambiarAMes = (fecha) => {
-        setMesSeleccionado(fecha);
-    };
+    const cambiarAMes = (fecha) => setMesSeleccionado(fecha);
 
-    // ✅ Generar lista de meses disponibles desde el primer movimiento
     const generarMesesDisponibles = async () => {
         try {
             if (!sucursalSeleccionada?.id) return;
@@ -72,7 +70,6 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                 const fechaPrimerMovimiento = new Date(data[0].created_at);
                 const hoy = new Date();
                 const meses = [];
-
                 let fecha = new Date(fechaPrimerMovimiento.getFullYear(), fechaPrimerMovimiento.getMonth(), 1);
                 const hoyMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
 
@@ -86,7 +83,6 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
 
                 setMesesDisponibles(meses);
             } else {
-                // Si no hay movimientos, mostrar solo el mes actual
                 const hoy = new Date();
                 setMesesDisponibles([{
                     valor: `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`,
@@ -98,29 +94,19 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
         }
     };
 
-    // ✅ Cargar meses disponibles al montar el componente
-    useEffect(() => {
-        generarMesesDisponibles();
-    }, [sucursalSeleccionada?.id]);
+    useEffect(() => { generarMesesDisponibles(); }, [sucursalSeleccionada?.id]);
 
     useEffect(() => {
-        if (sucursalSeleccionada) {
-            cargarMovimientos();
-        }
+        if (sucursalSeleccionada) cargarMovimientos();
     }, [sucursalSeleccionada, refreshTrigger, filtroTipo, filtroEstado, mesSeleccionado]);
 
-    // Función para agrupar movimientos por día
     const agruparPorDia = (movimientosList) => {
         const grupos = {};
-
         movimientosList.forEach(mov => {
             const fecha = new Date(mov.fecha_movimiento);
             const diaKey = fecha.toISOString().split('T')[0];
             const diaFormateado = fecha.toLocaleDateString('es-ES', {
-                weekday: 'long',
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric'
+                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
             });
 
             if (!grupos[diaKey]) {
@@ -136,7 +122,6 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
             }
 
             grupos[diaKey].movimientos.push(mov);
-
             if (mov.tipo_movimiento === 'entrada_stock') {
                 grupos[diaKey].totalEntradas += mov.cantidad;
                 grupos[diaKey].cantidadEntradas += 1;
@@ -145,7 +130,6 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                 grupos[diaKey].cantidadTraspasos += 1;
             }
         });
-
         return Object.values(grupos).sort((a, b) => b.fecha.localeCompare(a.fecha));
     };
 
@@ -168,10 +152,8 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                 query = query.eq('sucursal_id', sucursalSeleccionada.id);
             }
 
-            // ✅ FILTRO POR MES
             const primerDia = new Date(mesSeleccionado.getFullYear(), mesSeleccionado.getMonth(), 1);
             const ultimoDia = new Date(mesSeleccionado.getFullYear(), mesSeleccionado.getMonth() + 1, 0);
-
             const inicioStr = primerDia.toISOString().split('T')[0];
             const finStr = ultimoDia.toISOString().split('T')[0];
 
@@ -182,32 +164,24 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
             if (filtroTipo !== 'todos') {
                 query = query.eq('tipo_movimiento', filtroTipo);
             }
-
             query = query.eq('estado', filtroEstado);
 
             const { data, error: fetchError } = await query;
-
             if (fetchError) throw fetchError;
 
-            // Obtener nombres de sucursales para los IDs en los datos
             const sucursalesOrigenIds = [...new Set(data.map(mov => mov.datos?.sucursal_origen_id).filter(id => id))];
             const sucursalesDestinoIds = [...new Set(data.map(mov => mov.datos?.sucursal_destino_id).filter(id => id))];
             const todosSucursalesIds = [...new Set([...sucursalesOrigenIds, ...sucursalesDestinoIds])];
 
             let sucursalesMap = new Map();
-
             if (todosSucursalesIds.length > 0) {
                 const { data: sucursalesData, error: sucursalesError } = await supabase
-                    .from('sucursales')
-                    .select('id, nombre')
-                    .in('id', todosSucursalesIds);
-
+                    .from('sucursales').select('id, nombre').in('id', todosSucursalesIds);
                 if (!sucursalesError && sucursalesData) {
                     sucursalesMap = new Map(sucursalesData.map(s => [s.id, s.nombre]));
                 }
             }
 
-            // Procesar los datos para extraer información del JSON
             const movimientosProcesados = data.map(mov => ({
                 ...mov,
                 producto_nombre: mov.datos?.producto_nombre || 'N/A',
@@ -223,13 +197,11 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                 sucursal_origen_nombre: sucursalesMap.get(mov.datos?.sucursal_origen_id) || 'N/A',
                 tipo_traspaso: mov.datos?.tipo || null,
                 motivo: mov.datos?.motivo || null,
-                es_anulable: mov.estado === 'activo' &&
-                    mov.tipo_movimiento !== 'anulacion'
+                es_anulable: mov.estado === 'activo' && mov.tipo_movimiento !== 'anulacion'
             }));
 
             setMovimientos(movimientosProcesados);
 
-            // Filtrar por búsqueda y agrupar
             const filtradosPorBusqueda = movimientosProcesados.filter(mov => {
                 if (!busqueda) return true;
                 const busquedaLower = busqueda.toLowerCase();
@@ -251,11 +223,7 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
     };
 
     const handleAnularClick = (movimiento) => {
-        setModalAnulacion({
-            abierto: true,
-            movimientoId: movimiento.id,
-            movimiento: movimiento
-        });
+        setModalAnulacion({ abierto: true, movimientoId: movimiento.id, movimiento: movimiento });
     };
 
     const handleConfirmarAnulacion = async (motivo) => {
@@ -263,9 +231,7 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
             toast.error('Debes ingresar un motivo para la anulación');
             return;
         }
-
         setAnulando(modalAnulacion.movimientoId);
-
         try {
             const resultado = await anularMovimiento({
                 movimientoId: modalAnulacion.movimientoId,
@@ -275,14 +241,8 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
 
             if (resultado.success) {
                 toast.success('✅ Movimiento anulado correctamente');
-
-                // Recargar la lista de movimientos
                 await cargarMovimientos();
-
-                // Notificar al componente padre si existe callback
-                if (onMovimientoAnulado) {
-                    onMovimientoAnulado(modalAnulacion.movimientoId);
-                }
+                if (onMovimientoAnulado) onMovimientoAnulado(modalAnulacion.movimientoId);
             } else {
                 toast.error(resultado.error || 'Error al anular el movimiento');
             }
@@ -291,14 +251,9 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
             toast.error('Error al anular el movimiento');
         } finally {
             setAnulando(null);
-            setModalAnulacion({
-                abierto: false,
-                movimientoId: null,
-                movimiento: null
-            });
+            setModalAnulacion({ abierto: false, movimientoId: null, movimiento: null });
         }
     };
-
 
     const esMesActual = () => {
         const ahora = new Date();
@@ -306,19 +261,17 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
             mesSeleccionado.getFullYear() === ahora.getFullYear();
     };
 
-    if (loading) {
-        return <LoadingState message="Cargando traspasos..." />;
-    }
+    if (loading) return <LoadingState message="Cargando traspasos..." />;
     if (error) {
         return (
-            <div className="bg-white rounded-xl shadow-md p-8 h-full flex items-center justify-center">
+            <div className="bg-white rounded-xl shadow-md p-8 h-full flex items-center justify-center border border-emerald-200">
                 <div className="text-center py-8">
                     <div className="text-red-600 text-5xl mb-4">❌</div>
                     <p className="text-red-600 font-semibold">Error al cargar los movimientos</p>
-                    <p className="text-gray-600 text-sm mt-2">{error}</p>
+                    <p className="text-emerald-700 text-sm mt-2">{error}</p>
                     <button
                         onClick={cargarMovimientos}
-                        className="mt-4 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
+                        className="mt-4 px-4 py-2 bg-emerald-700 text-emerald-50 rounded-lg hover:bg-emerald-600 transition-colors font-semibold"
                     >
                         Reintentar
                     </button>
@@ -332,37 +285,36 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-white rounded-xl shadow-md overflow-hidden h-full flex flex-col"
+                className="bg-white rounded-xl shadow-md overflow-hidden h-full flex flex-col border border-emerald-200"
             >
                 {/* Header con filtros */}
-                <div className="flex-shrink-0 p-4 border-b border-gray-200 bg-gradient-to-r from-gray-50 to-white">
+                <div className="flex-shrink-0 p-4 border-b border-emerald-200 bg-emerald-900">
                     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                         <div>
-                            <h2 className="text-lg font-semibold text-gray-900">
+                            <h2 className="text-lg font-bold text-emerald-50">
                                 Entradas y Traspasos
                             </h2>
-                            <p className="text-sm text-gray-600 mt-1">
+                            <p className="text-sm text-amber-400 mt-1 font-medium">
                                 {movimientosAgrupados.length} días con actividad · {movimientosAgrupados.reduce((sum, dia) => sum + dia.movimientos.length, 0)} movimientos
                             </p>
                         </div>
 
                         <div className="flex flex-col sm:flex-row items-center gap-3">
-                            {/* Buscador */}
                             <div className="relative">
                                 <input
                                     type="text"
                                     placeholder="Buscar producto, usuario..."
                                     value={busqueda}
                                     onChange={(e) => setBusqueda(e.target.value)}
-                                    className="pl-10 pr-10 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 w-62 text-sm"
+                                    className="pl-10 pr-10 py-1.5 ring-1 ring-emerald-700 bg-emerald-800 text-emerald-50 placeholder-emerald-300 rounded-lg focus:ring-2 focus:ring-amber-400 w-62 text-sm"
                                 />
-                                <svg className="absolute left-3 top-2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg className="absolute left-3 top-2 w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                                 </svg>
                                 {busqueda && (
                                     <button
                                         onClick={() => setBusqueda('')}
-                                        className="absolute right-3 top-2 text-gray-400 hover:text-gray-600 transition-colors"
+                                        className="absolute right-3 top-2 text-emerald-300 hover:text-amber-300 transition-colors"
                                     >
                                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -371,23 +323,21 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                 )}
                             </div>
 
-                            {/* Select de tipo */}
                             <select
                                 value={filtroTipo}
                                 onChange={(e) => setFiltroTipo(e.target.value)}
-                                className="px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm bg-white"
+                                className="px-3 py-1.5 ring-1 ring-emerald-700 bg-emerald-800 text-emerald-50 rounded-lg focus:ring-2 focus:ring-amber-400 text-sm cursor-pointer"
                             >
                                 <option value="todos">📋 Todos los tipos</option>
                                 <option value="entrada_stock">📥 Solo Entradas</option>
                                 <option value="traslado_sucursal">🔄 Solo Traspasos</option>
                             </select>
 
-                            {/* ✅ Selector de Mes Minimalista - Misma altura que los demás filtros */}
                             {mesesDisponibles.length > 0 && (
-                                <div className="flex items-center gap-1">
+                                <div className="flex items-center gap-1 bg-emerald-800 rounded-lg px-1 border border-emerald-700">
                                     <button
                                         onClick={mesAnterior}
-                                        className="p-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors"
+                                        className="p-1 text-emerald-200 hover:text-amber-300 hover:bg-emerald-700 rounded transition-colors"
                                     >
                                         <ChevronLeft className="w-4 h-4" />
                                     </button>
@@ -396,10 +346,9 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                             value={`${mesSeleccionado.getFullYear()}-${String(mesSeleccionado.getMonth() + 1).padStart(2, '0')}`}
                                             onChange={(e) => {
                                                 const [year, month] = e.target.value.split('-');
-                                                const nuevaFecha = new Date(parseInt(year), parseInt(month) - 1, 1);
-                                                cambiarAMes(nuevaFecha);
+                                                cambiarAMes(new Date(parseInt(year), parseInt(month) - 1, 1));
                                             }}
-                                            className="appearance-none bg-white border border-gray-300 text-gray-700 text-sm rounded-lg px-3 py-1.5 pr-8 focus:outline-none focus:border-gray-400 focus:ring-1 focus:ring-gray-300 cursor-pointer"
+                                            className="appearance-none bg-emerald-800 text-emerald-50 text-sm rounded-lg px-3 py-1.5 pr-8 focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-pointer"
                                         >
                                             {mesesDisponibles.map((mes) => (
                                                 <option key={mes.valor} value={mes.valor}>
@@ -407,25 +356,24 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                                 </option>
                                             ))}
                                         </select>
-                                        <Calendar className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
+                                        <Calendar className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-amber-400 pointer-events-none" />
                                     </div>
                                     <button
                                         onClick={mesSiguiente}
                                         disabled={esMesActual()}
-                                        className="p-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                        className="p-1 text-emerald-200 hover:text-amber-300 hover:bg-emerald-700 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
                                         <ChevronRight className="w-4 h-4" />
                                     </button>
                                 </div>
                             )}
 
-                            {/* Switch de estado */}
-                            <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5">
+                            <div className="flex items-center gap-1 bg-emerald-800 rounded-lg p-0.5 border border-emerald-700">
                                 <button
                                     onClick={() => setFiltroEstado('activo')}
                                     className={`px-3 py-1 rounded-md text-sm font-medium transition-all flex items-center gap-1 ${filtroEstado === 'activo'
-                                        ? 'bg-white text-emerald-700 shadow-sm'
-                                        : 'text-gray-600 hover:text-gray-900'
+                                        ? 'bg-amber-400 text-emerald-950 shadow-sm'
+                                        : 'text-emerald-200 hover:text-emerald-50'
                                         }`}
                                 >
                                     <span>✅</span>
@@ -434,8 +382,8 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                 <button
                                     onClick={() => setFiltroEstado('anulado')}
                                     className={`px-3 py-1 rounded-md text-sm font-medium transition-all flex items-center gap-1 ${filtroEstado === 'anulado'
-                                        ? 'bg-white text-red-700 shadow-sm'
-                                        : 'text-gray-600 hover:text-gray-900'
+                                        ? 'bg-red-400 text-red-950 shadow-sm'
+                                        : 'text-emerald-200 hover:text-emerald-50'
                                         }`}
                                 >
                                     <span>🚫</span>
@@ -446,13 +394,13 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                     </div>
                 </div>
 
-                {/* Lista agrupada por días con scroll */}
+                {/* Lista agrupada */}
                 <div className="flex-1 overflow-y-auto min-h-0">
-                    <div className="divide-y divide-gray-200">
+                    <div className="divide-y divide-emerald-200">
                         {movimientosAgrupados.length === 0 ? (
-                            <div className="px-6 py-12 text-center text-gray-500">
+                            <div className="px-6 py-12 text-center text-emerald-600">
                                 <div className="flex flex-col items-center">
-                                    <svg className="w-12 h-12 text-gray-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg className="w-12 h-12 text-emerald-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                     </svg>
                                     <p className="font-medium">No hay movimientos</p>
@@ -462,7 +410,7 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                     {busqueda && (
                                         <button
                                             onClick={() => setBusqueda('')}
-                                            className="mt-4 px-4 py-2 text-emerald-600 hover:text-emerald-700 text-sm font-medium"
+                                            className="mt-4 px-4 py-2 text-emerald-700 hover:text-emerald-900 text-sm font-medium"
                                         >
                                             Limpiar búsqueda
                                         </button>
@@ -472,28 +420,27 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                         ) : (
                             movimientosAgrupados.map((dia) => (
                                 <div key={dia.fecha} className="bg-white">
-                                    {/* Cabecera del día */}
                                     <button
                                         onClick={() => setDiasExpandidos(prev => ({ ...prev, [dia.fecha]: !prev[dia.fecha] }))}
-                                        className="w-full px-6 py-3 bg-gray-50 hover:bg-gray-100 transition-colors flex items-center justify-between"
+                                        className="w-full px-6 py-3 bg-emerald-50 hover:bg-emerald-100 transition-colors flex items-center justify-between"
                                     >
                                         <div className="flex items-center gap-3">
                                             <span className="text-xl">
                                                 {diasExpandidos[dia.fecha] ? '📅 ▼' : '📅 ▶'}
                                             </span>
                                             <div className="text-left">
-                                                <h3 className="font-semibold text-gray-900 capitalize">
+                                                <h3 className="font-semibold text-emerald-950 capitalize">
                                                     {dia.fechaFormateada}
                                                 </h3>
                                                 <div className="flex gap-2 mt-1">
                                                     {dia.cantidadEntradas > 0 && (
-                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700">
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-200 text-emerald-800">
                                                             <span>📥</span>
                                                             <span>{dia.cantidadEntradas} entrada{dia.cantidadEntradas !== 1 ? 's' : ''}</span>
                                                         </span>
                                                     )}
                                                     {dia.cantidadTraspasos > 0 && (
-                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-200 text-amber-900">
                                                             <span>🔄</span>
                                                             <span>{dia.cantidadTraspasos} traspaso{dia.cantidadTraspasos !== 1 ? 's' : ''}</span>
                                                         </span>
@@ -503,19 +450,18 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                         </div>
                                         <div className="flex gap-4 text-sm">
                                             {dia.totalEntradas > 0 && (
-                                                <span className="text-emerald-600 font-medium">
+                                                <span className="text-emerald-700 font-semibold">
                                                     📥 +{dia.totalEntradas}
                                                 </span>
                                             )}
                                             {dia.totalTraspasos > 0 && (
-                                                <span className="text-blue-600 font-medium">
+                                                <span className="text-amber-700 font-semibold">
                                                     🔄 {dia.totalTraspasos}
                                                 </span>
                                             )}
                                         </div>
                                     </button>
 
-                                    {/* Tabla del día (expandible) */}
                                     <AnimatePresence>
                                         {diasExpandidos[dia.fecha] && (
                                             <motion.div
@@ -526,27 +472,26 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                                 className="overflow-hidden"
                                             >
                                                 <div className="overflow-x-auto">
-                                                    <table className="min-w-full divide-y divide-gray-200">
-                                                        <thead className="bg-gray-50">
+                                                    <table className="min-w-full divide-y divide-emerald-200">
+                                                        <thead className="bg-emerald-800 sticky top-0 z-10 text-emerald-50">
                                                             <tr>
-                                                                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Hora</th>
-                                                                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tipo</th>
-                                                                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Producto</th>
-                                                                <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Cantidad</th>
-                                                                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Usuario</th>
-                                                                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sucursal</th>
-                                                                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Obs.</th>
-                                                                <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+                                                                <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Hora</th>
+                                                                <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Tipo</th>
+                                                                <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Producto</th>
+                                                                <th className="px-4 py-2 text-center text-xs font-medium uppercase tracking-wider">Cantidad</th>
+                                                                <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Usuario</th>
+                                                                <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Sucursal</th>
+                                                                <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Obs.</th>
+                                                                <th className="px-4 py-2 text-center text-xs font-medium uppercase tracking-wider">Acciones</th>
                                                             </tr>
                                                         </thead>
-                                                        <tbody className="bg-white divide-y divide-gray-100">
+                                                        <tbody className="bg-white divide-y divide-emerald-100">
                                                             {dia.movimientos.map((movimiento, idx) => {
                                                                 const tipoInfo = getTipoMovimientoInfo(movimiento.tipo_movimiento, movimiento.tipo_traspaso);
                                                                 const esAnulado = movimiento.estado === 'anulado';
                                                                 const esAnulable = movimiento.es_anulable && !esAnulado;
                                                                 const hora = new Date(movimiento.fecha_movimiento).toLocaleTimeString('es-ES', {
-                                                                    hour: '2-digit',
-                                                                    minute: '2-digit'
+                                                                    hour: '2-digit', minute: '2-digit'
                                                                 });
 
                                                                 return (
@@ -555,9 +500,9 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                                                         initial={{ opacity: 0, x: -20 }}
                                                                         animate={{ opacity: 1, x: 0 }}
                                                                         transition={{ delay: idx * 0.05 }}
-                                                                        className={`hover:bg-gray-50 transition-colors ${esAnulado ? 'bg-gray-50 opacity-75' : ''}`}
+                                                                        className={`hover:bg-amber-50/50 transition-colors ${esAnulado ? 'bg-gray-50 opacity-75' : ''}`}
                                                                     >
-                                                                        <td className="px-4 py-3 whitespace-nowrap text-xs text-gray-500">{hora}</td>
+                                                                        <td className="px-4 py-3 whitespace-nowrap text-xs text-emerald-700">{hora}</td>
                                                                         <td className="px-4 py-3 whitespace-nowrap">
                                                                             <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${tipoInfo.color}`}>
                                                                                 <span>{tipoInfo.icono}</span>
@@ -566,40 +511,40 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                                                         </td>
                                                                         <td className="px-4 py-3 whitespace-nowrap">
                                                                             <div>
-                                                                                <div className={`text-sm font-medium ${esAnulado ? 'text-gray-500 line-through' : 'text-gray-900'}`}>
+                                                                                <div className={`text-sm font-medium ${esAnulado ? 'text-emerald-500 line-through' : 'text-emerald-950'}`}>
                                                                                     {movimiento.producto_nombre}
                                                                                 </div>
-                                                                                <div className="text-xs text-gray-500">
+                                                                                <div className="text-xs text-emerald-600">
                                                                                     Cód: {movimiento.producto_codigo}
                                                                                 </div>
                                                                             </div>
                                                                         </td>
                                                                         <td className="px-4 py-3 whitespace-nowrap text-center">
-                                                                            <div className={`text-sm font-semibold ${movimiento.tipo_movimiento === 'entrada_stock' ? 'text-emerald-600' : 'text-blue-600'} ${esAnulado ? 'line-through' : ''}`}>
+                                                                            <div className={`text-sm font-semibold ${movimiento.tipo_movimiento === 'entrada_stock' ? 'text-emerald-600' : 'text-amber-600'} ${esAnulado ? 'line-through' : ''}`}>
                                                                                 {movimiento.tipo_movimiento === 'entrada_stock' ? '+' : ''}{movimiento.cantidad}
                                                                             </div>
                                                                         </td>
-                                                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
+                                                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-emerald-900">
                                                                             {movimiento.usuarios?.nombre || 'Sistema'}
                                                                         </td>
                                                                         <td className="px-4 py-3 whitespace-nowrap text-sm">
                                                                             <div>
-                                                                                <div className="text-gray-900">
+                                                                                <div className="text-emerald-900">
                                                                                     {movimiento.sucursales?.nombre || 'N/A'}
                                                                                 </div>
                                                                                 {movimiento.tipo_movimiento === 'traslado_sucursal' && movimiento.tipo_traspaso === 'salida_traspaso' && (
-                                                                                    <div className="text-xs text-blue-600">
+                                                                                    <div className="text-xs text-amber-600">
                                                                                         → Destino: {movimiento.sucursal_destino_nombre}
                                                                                     </div>
                                                                                 )}
                                                                                 {movimiento.tipo_movimiento === 'traslado_sucursal' && movimiento.tipo_traspaso === 'entrada_traspaso' && (
-                                                                                    <div className="text-xs text-blue-600">
+                                                                                    <div className="text-xs text-amber-600">
                                                                                         ← Origen: {movimiento.sucursal_origen_nombre}
                                                                                     </div>
                                                                                 )}
                                                                             </div>
                                                                         </td>
-                                                                        <td className="px-4 py-3 text-sm text-gray-500 max-w-xs truncate" title={movimiento.observaciones}>
+                                                                        <td className="px-4 py-3 text-sm text-emerald-600 max-w-xs truncate" title={movimiento.observaciones}>
                                                                             {movimiento.observaciones?.substring(0, 30) || '-'}
                                                                             {movimiento.observaciones?.length > 30 && '...'}
                                                                         </td>
@@ -607,13 +552,13 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                                                             {esAnulable && (
                                                                                 <button
                                                                                     onClick={() => handleAnularClick(movimiento)}
-                                                                                    disabled={anulando === movimiento.id || currentUser?.roles?.nombre !== 'admin'}
+                                                                                    disabled={anulando === movimiento.id || !puedeAnular}
                                                                                     className={`
                                                                                         inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium 
                                                                                         transition-colors
-                                                                                        ${currentUser?.roles?.nombre === 'admin'
+                                                                                        ${puedeAnular
                                                                                             ? 'bg-red-100 text-red-700 hover:bg-red-200'
-                                                                                            : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                                                                            : 'bg-emerald-100 text-emerald-400 cursor-not-allowed'
                                                                                         }
                                                                                         ${anulando === movimiento.id ? 'opacity-50' : ''}
                                                                                     `}
@@ -644,10 +589,9 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                     </div>
                 </div>
 
-                {/* Footer con resumen */}
                 {movimientosAgrupados.length > 0 && (
-                    <div className="flex-shrink-0 px-6 py-3 bg-gray-50 border-t border-gray-200">
-                        <div className="flex justify-between items-center text-sm text-gray-600">
+                    <div className="flex-shrink-0 px-6 py-3 bg-emerald-50 border-t border-emerald-200">
+                        <div className="flex justify-between items-center text-sm text-emerald-800">
                             <div>
                                 Total: {movimientosAgrupados.reduce((sum, dia) => sum + dia.movimientos.length, 0)} movimientos
                                 {filtroEstado === 'activo' ? ' activos' : ' anulados'}
@@ -659,7 +603,7 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                                     <span>Entradas: {movimientosAgrupados.reduce((sum, dia) => sum + dia.totalEntradas, 0)} uds</span>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <div className="w-3 h-3 rounded-full bg-blue-500"></div>
+                                    <div className="w-3 h-3 rounded-full bg-amber-500"></div>
                                     <span>Traspasos: {movimientosAgrupados.reduce((sum, dia) => sum + dia.totalTraspasos, 0)} uds</span>
                                 </div>
                             </div>
@@ -668,7 +612,6 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
                 )}
             </motion.div>
 
-            {/* Modal de confirmación de anulación */}
             <AnimatePresence>
                 {modalAnulacion.abierto && (
                     <ModalConfirmarAnulacion
@@ -683,7 +626,6 @@ export default function TablaMovimientos({ sucursalSeleccionada, refreshTrigger,
     );
 }
 
-// Función para obtener el color y texto según el tipo de movimiento
 const getTipoMovimientoInfo = (tipo, tipoTraspaso = null) => {
     const tipos = {
         'entrada_stock': {
@@ -692,16 +634,15 @@ const getTipoMovimientoInfo = (tipo, tipoTraspaso = null) => {
             texto: 'Entrada de Stock'
         },
         'traslado_sucursal': {
-            color: 'bg-blue-100 text-blue-800',
+            color: 'bg-amber-100 text-amber-800',
             icono: '🔄',
             texto: tipoTraspaso === 'salida_traspaso' ? 'Traspaso (Envío)' :
                 tipoTraspaso === 'entrada_traspaso' ? 'Traspaso (Recepción)' : 'Traspaso'
         }
     };
-    return tipos[tipo] || { color: 'bg-gray-100 text-gray-800', icono: '📋', texto: tipo };
+    return tipos[tipo] || { color: 'bg-emerald-100 text-emerald-800', icono: '📋', texto: tipo };
 };
 
-// Componente Modal de confirmación de anulación
 function ModalConfirmarAnulacion({ movimiento, onConfirmar, onCerrar, loading }) {
     const [motivo, setMotivo] = useState('');
 
@@ -715,7 +656,7 @@ function ModalConfirmarAnulacion({ movimiento, onConfirmar, onCerrar, loading })
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+            className="fixed inset-0 bg-emerald-950/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
             onClick={onCerrar}
         >
             <motion.div
@@ -723,7 +664,7 @@ function ModalConfirmarAnulacion({ movimiento, onConfirmar, onCerrar, loading })
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
                 onClick={(e) => e.stopPropagation()}
-                className="bg-white rounded-xl shadow-xl max-w-md w-full overflow-hidden"
+                className="bg-white rounded-xl shadow-xl max-w-md w-full overflow-hidden border border-emerald-200"
             >
                 <div className="p-6">
                     <div className="flex items-center gap-3 mb-4">
@@ -731,29 +672,29 @@ function ModalConfirmarAnulacion({ movimiento, onConfirmar, onCerrar, loading })
                             <span className="text-2xl">🚫</span>
                         </div>
                         <div>
-                            <h3 className="text-lg font-bold text-gray-900">Confirmar Anulación</h3>
-                            <p className="text-sm text-gray-500">
+                            <h3 className="text-lg font-bold text-emerald-950">Confirmar Anulación</h3>
+                            <p className="text-sm text-emerald-600">
                                 {movimiento?.producto_nombre} - {movimiento?.cantidad} unidades
                             </p>
                         </div>
                     </div>
 
-                    <div className="mb-4 p-3 bg-yellow-50 rounded-lg border border-yellow-200">
-                        <p className="text-sm text-yellow-800">
+                    <div className="mb-4 p-3 bg-amber-50 rounded-lg border border-amber-200">
+                        <p className="text-sm text-amber-800">
                             ⚠️ Esta acción revertirá completamente la {tipoTexto} realizada.
                             El stock volverá a su estado anterior.
                         </p>
                     </div>
 
                     <div className="mb-4">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                        <label className="block text-sm font-medium text-emerald-900 mb-2">
                             Motivo de la anulación *
                         </label>
                         <textarea
                             value={motivo}
                             onChange={(e) => setMotivo(e.target.value)}
                             rows="3"
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                            className="w-full px-3 py-2 ring-1 ring-emerald-300 bg-emerald-50/40 text-emerald-950 rounded-lg focus:ring-2 focus:ring-red-500 focus:bg-white"
                             placeholder="Ej: Error en el registro, duplicado, cantidad incorrecta, etc."
                             required
                         />
@@ -762,14 +703,14 @@ function ModalConfirmarAnulacion({ movimiento, onConfirmar, onCerrar, loading })
                     <div className="flex gap-3">
                         <button
                             onClick={onCerrar}
-                            className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors"
+                            className="flex-1 px-4 py-2 border border-emerald-300 rounded-lg text-emerald-800 hover:bg-emerald-50 transition-colors font-semibold"
                         >
                             Cancelar
                         </button>
                         <button
                             onClick={() => onConfirmar(motivo)}
                             disabled={loading || !motivo.trim()}
-                            className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-semibold"
                         >
                             {loading ? 'Anulando...' : 'Confirmar Anulación'}
                         </button>

@@ -1,6 +1,8 @@
 // src/app/dashboard/ventas/hooks/useVentaVoucher.js
 import { useCallback, useState } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 /**
  * Hook para reemplazar el comprobante_url de una venta existente

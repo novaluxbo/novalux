@@ -1,6 +1,8 @@
 // src/app/dashboard/ventas/hooks/useVentaDeposito.js
 import { useCallback, useState } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 export function useVentaDeposito() {
     const [actualizando, setActualizando] = useState(null);

@@ -3,8 +3,14 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
+import { usePermisos } from '@/hooks/usePermisos'
 
 export default function Header({ onNuevoUsuario }) {
+
+    const { permisos, puede } = usePermisos()
+
+
+
     const { values } = useMultiLocalStorageListener([
         "sucursalSeleccionada",
         "currentUser",

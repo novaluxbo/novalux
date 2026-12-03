@@ -5,9 +5,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Search, Loader2, ShoppingCart, Trash2, AlertCircle, Flame } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
 import ClienteSearch from './ClienteSearch';
 import ComprobanteUpload from './ComprobanteUpload';
+
+const supabase = createClient()
 
 // Variantes de stagger para las cards de producto
 const listVariants = {
@@ -63,6 +65,7 @@ export default function ModalNuevaVenta({
     const [creando, setCreando] = useState(false);
 
     const [rankingIds, setRankingIds] = useState([]);
+    const [stocks, setStocks] = useState({}); // { producto_id: stock_actual }
 
     const listRef = useRef(null);
     const loadMoreRef = useRef(null);
@@ -92,7 +95,29 @@ export default function ModalNuevaVenta({
         setOffsetDestacados(0);
         setHasMoreDestacados(true);
         setRankingIds([]);
+        setStocks({});
     }, [abierto]);
+
+    // Cargar stock de la sucursal al abrir
+    useEffect(() => {
+        if (!abierto || !currentSucursal?.id) return;
+        let cancel = false;
+        (async () => {
+            const { data, error } = await supabase
+                .from('productos_stock')
+                .select('producto_id, stock_actual')
+                .eq('sucursal_id', currentSucursal.id);
+            if (error) {
+                console.error('Error cargando stock:', error);
+                return;
+            }
+            if (cancel) return;
+            const map = {};
+            (data || []).forEach(s => { map[s.producto_id] = s.stock_actual; });
+            setStocks(map);
+        })();
+        return () => { cancel = true; };
+    }, [abierto, currentSucursal?.id]);
 
     // Autocompletar tipo de cliente
     useEffect(() => {
@@ -254,6 +279,15 @@ export default function ModalNuevaVenta({
         return () => { cancel = true; clearTimeout(t); };
     }, [busqueda, abierto]);
 
+    // Stock disponible considerando lo que ya está en el carrito
+    const stockDisponible = useCallback((productoId) => {
+        const stockTotal = stocks[productoId] ?? 0;
+        const enCarrito = carrito
+            .filter(it => it.producto_id === productoId)
+            .reduce((a, it) => a + it.cantidad, 0);
+        return Math.max(0, stockTotal - enCarrito);
+    }, [stocks, carrito]);
+
     const handleSeleccionarProducto = (p) => {
         setProductoSel(p);
         setCantidad(1);
@@ -285,6 +319,16 @@ export default function ModalNuevaVenta({
         if (cantidadNum <= 0) { toast.error('Cantidad inválida'); return; }
         if (precioNum < 0) { toast.error('Precio inválido'); return; }
         if (totalLinea < 0) { toast.error('El descuento supera el monto bruto'); return; }
+
+        const disponible = stockDisponible(productoSel.id);
+        if (disponible === 0) {
+            toast.error('Sin stock disponible para este producto');
+            return;
+        }
+        if (cantidadNum > disponible) {
+            toast.error(`Stock insuficiente. Disponible: ${disponible}`);
+            return;
+        }
 
         setCarrito((prev) => [
             ...prev,
@@ -324,7 +368,6 @@ export default function ModalNuevaVenta({
     const handleConfirmar = async () => {
         if (!cliente) { toast.error('Seleccioná un cliente'); return; }
         if (carrito.length === 0) { toast.error('Agregá al menos un producto'); return; }
-        if (!comprobante?.url) { toast.error('Debés subir el comprobante'); return; }
 
         setCreando(true);
         try {
@@ -333,12 +376,14 @@ export default function ModalNuevaVenta({
                 items: carrito,
                 tipoCliente,
                 metodoPago,
-                comprobanteUrl: comprobante.url,
+                comprobanteUrl: comprobante?.url || null,
                 notaCabecera: notaCabecera.trim() || null,
             });
             if (res?.success !== false) {
                 toast.success('Venta registrada');
                 onCerrar();
+            } else if (res?.error) {
+                toast.error(res.error);
             }
         } finally {
             setCreando(false);
@@ -444,6 +489,9 @@ export default function ModalNuevaVenta({
                                             <div>
                                                 <p className="font-semibold text-sm text-gray-900">{productoSel.nombre}</p>
                                                 <p className="text-xs text-emerald-700">{productoSel.codigo} · {productoSel.categorias?.nombre}</p>
+                                                <p className="text-xs font-medium text-emerald-700 mt-0.5">
+                                                    Stock disponible: {stockDisponible(productoSel.id)}
+                                                </p>
                                             </div>
                                             <button
                                                 onClick={() => setProductoSel(null)}
@@ -459,8 +507,19 @@ export default function ModalNuevaVenta({
                                                 <input
                                                     type="number"
                                                     min="1"
+                                                    max={stockDisponible(productoSel.id)}
                                                     value={cantidad}
-                                                    onChange={(e) => setCantidad(e.target.value)}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        const num = Number(val);
+                                                        const max = stockDisponible(productoSel.id);
+                                                        if (num > max) {
+                                                            setCantidad(max);
+                                                            toast.error(`Máximo disponible: ${max}`);
+                                                        } else {
+                                                            setCantidad(val);
+                                                        }
+                                                    }}
                                                     className="w-full text-sm text-gray-900 border border-emerald-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-400 focus:border-emerald-400"
                                                 />
                                             </div>
@@ -495,7 +554,8 @@ export default function ModalNuevaVenta({
 
                                         <button
                                             onClick={agregarAlCarrito}
-                                            className="w-full bg-amber-400 hover:bg-amber-300 text-emerald-950 text-sm font-semibold rounded py-1.5 transition-colors"
+                                            disabled={cantidadNum > stockDisponible(productoSel.id) || stockDisponible(productoSel.id) === 0}
+                                            className="w-full bg-amber-400 hover:bg-amber-300 text-emerald-950 text-sm font-semibold rounded py-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                         >
                                             Agregar al carrito
                                         </button>
@@ -546,12 +606,19 @@ export default function ModalNuevaVenta({
                                             >
                                                 {listaAMostrar.map((p, idx) => {
                                                     const rankPos = mostrandoDestacados ? getRankingPos(p.id) : null;
+                                                    const disp = stockDisponible(p.id);
+                                                    const total = stocks[p.id] ?? 0;
+                                                    const sinStock = disp <= 0;
                                                     return (
                                                         <motion.button
                                                             key={p.id}
                                                             variants={itemVariants}
                                                             onClick={() => handleSeleccionarProducto(p)}
-                                                            className="w-full text-left p-2 border border-gray-200 rounded hover:bg-emerald-50 hover:border-emerald-300 transition-colors"
+                                                            disabled={sinStock}
+                                                            className={`w-full text-left p-2 border rounded transition-colors ${sinStock
+                                                                ? 'border-gray-200 bg-gray-50 opacity-50 cursor-not-allowed'
+                                                                : 'border-gray-200 hover:bg-emerald-50 hover:border-emerald-300'
+                                                                }`}
                                                         >
                                                             <div className="flex items-start justify-between gap-2">
                                                                 <div className="flex-1 min-w-0">
@@ -568,6 +635,15 @@ export default function ModalNuevaVenta({
                                                                         <span className="text-emerald-700 font-semibold">
                                                                             Bs. {Number(p.precio).toFixed(2)}
                                                                         </span>
+                                                                    </div>
+                                                                    <div className="mt-0.5">
+                                                                        {total === 0 ? (
+                                                                            <span className="text-[10px] text-red-600 font-medium">Sin stock</span>
+                                                                        ) : (
+                                                                            <span className={`text-[10px] font-medium ${disp > 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                                                                Stock: {disp}{disp !== total && ` (de ${total})`}
+                                                                            </span>
+                                                                        )}
                                                                     </div>
                                                                 </div>
                                                             </div>
@@ -640,7 +716,7 @@ export default function ModalNuevaVenta({
                             <div className="border-t border-emerald-100 p-3 space-y-2 bg-emerald-50/40">
                                 <div>
                                     <label className="text-[11px] font-medium text-emerald-900 block mb-0.5">
-                                        Comprobante <span className="text-red-500">*</span>
+                                        Comprobante (opcional)
                                     </label>
                                     <ComprobanteUpload value={comprobante} onChange={setComprobante} />
                                 </div>
@@ -674,9 +750,9 @@ export default function ModalNuevaVenta({
                                 </div>
 
                                 {!comprobante?.url && carrito.length > 0 && (
-                                    <div className="flex items-center gap-1 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                                    <div className="flex items-center gap-1 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-1">
                                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                        Subí el comprobante para confirmar
+                                        Sin comprobante — podés subirlo después desde la tabla
                                     </div>
                                 )}
 
@@ -692,8 +768,7 @@ export default function ModalNuevaVenta({
                                         disabled={
                                             creando ||
                                             !cliente ||
-                                            carrito.length === 0 ||
-                                            !comprobante?.url
+                                            carrito.length === 0
                                         }
                                         className="flex-[2] text-sm py-2 rounded bg-amber-400 hover:bg-amber-300 text-emerald-950 font-semibold disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5 transition-colors"
                                     >

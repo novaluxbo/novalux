@@ -1,6 +1,8 @@
 // src/app/dashboard/ventas/hooks/useVentasList.js
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 const PAGE_SIZE = 30;
 

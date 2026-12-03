@@ -2,8 +2,8 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { useMultiLocalStorageListener } from '@/hooks/listener/useLocalStorageListener';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useSucursal } from '@/contexts/SucursalContext';
 import { useVentasList } from './hooks/useVentasList';
 import { useVentaCreate } from './hooks/useVentaCreate';
 import { useVentaAnular } from './hooks/useVentaAnular';
@@ -14,18 +14,23 @@ import TablaVentas from './components/TablaVentas';
 import ModalNuevaVenta from './components/ModalNuevaVenta';
 
 export default function VentasPage() {
-    const { values } = useMultiLocalStorageListener(['currentUser']);
-    const currentUserFromStorage = values?.currentUser || null;
-    const { user: userFromContext } = useAuth();
-    const user = currentUserFromStorage || userFromContext;
+    const user = useCurrentUser();
+    const { sucursalSeleccionada } = useSucursal();
 
+    // Sucursal efectiva: la seleccionada en el contexto (admin) o la del usuario (promotor)
     const currentSucursal = useMemo(() => {
+        if (sucursalSeleccionada) {
+            return {
+                id: sucursalSeleccionada.id,
+                nombre: sucursalSeleccionada.nombre,
+            };
+        }
         if (!user?.sucursal_id) return null;
         return {
             id: user.sucursal_id,
             nombre: user?.sucursales?.nombre || `Sucursal ${user.sucursal_id}`,
         };
-    }, [user]);
+    }, [sucursalSeleccionada, user]);
 
     const rolNombre = useMemo(() => {
         return user?.roles?.nombre || user?.rol_nombre || null;
@@ -54,15 +59,18 @@ export default function VentasPage() {
 
     // Crear: agrega en memoria, sin refetch
     const handleCrear = useCallback(async (payload) => {
-        const res = await crearVentasMultiples(payload);
+        // ✅ Inyectamos la sucursal seleccionada en el payload
+        const payloadConSucursal = {
+            ...payload,
+            sucursalId: currentSucursal?.id,
+        };
+        const res = await crearVentasMultiples(payloadConSucursal);
         if (res.success && res.ventasCreadas?.length) {
             agregarVentasEnMemoria(res.ventasCreadas);
         }
         return res;
-    }, [crearVentasMultiples, agregarVentasEnMemoria]);
+    }, [crearVentasMultiples, agregarVentasEnMemoria, currentSucursal]);
 
-    // Anular: actualiza en memoria. El useMemo del hook excluye la fila
-    // automáticamente si filtros.estado === 'activa'.
     const handleAnular = useCallback(async (id, motivo) => {
         const res = await anularVenta(id, motivo);
         if (res?.success === false) return res;

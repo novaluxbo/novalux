@@ -2,7 +2,9 @@
 'use client';
 
 import { memo, useEffect, useRef, useState } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 const NotaInput = memo(function NotaInput({
     ventaId,

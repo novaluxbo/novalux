@@ -2,6 +2,7 @@
 'use client';
 
 import { motion, AnimatePresence } from "framer-motion";
+import Link from 'next/link';
 import LoadingState from '@/components/ui/LoadingState';
 
 import {
@@ -82,7 +83,6 @@ export default function UsuariosTable({
         });
     };
 
-    // ✅ Colores solo para los roles reales: admin y promotor
     const getRolColor = (rolNombre) => {
         const colors = {
             'admin': 'from-emerald-600 to-emerald-700',
@@ -92,7 +92,6 @@ export default function UsuariosTable({
         return colors[rolNombre?.toLowerCase()] || colors.default;
     };
 
-    // ✅ Solo mostramos sucursal o "Todas" (admin). Ya no hay caja.
     const getSucursalBadge = (usuario) => {
         const esAdmin = usuario.roles?.nombre?.toLowerCase() === 'admin';
 
@@ -345,7 +344,7 @@ export default function UsuariosTable({
                                     </td>
 
                                     <td className="px-6 py-4 w-1/6">
-                                        <div className="flex justify-center">
+                                        <div className="flex justify-center gap-2">
                                             <motion.button
                                                 whileHover={{
                                                     scale: 1.05,
@@ -354,11 +353,19 @@ export default function UsuariosTable({
                                                 }}
                                                 whileTap={{ scale: 0.95 }}
                                                 onClick={() => onEditarUsuario(usuario)}
-                                                className="flex items-center space-x-2 px-4 py-2 text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-all duration-200 font-medium text-sm cursor-pointer"
+                                                className="flex items-center space-x-2 px-3 py-2 text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-all duration-200 font-medium text-sm cursor-pointer"
                                             >
                                                 <PencilIcon className="h-4 w-4 flex-shrink-0" />
                                                 <span>Editar</span>
                                             </motion.button>
+
+                                            <Link
+                                                href={`/dashboard/gestion-usuarios/${usuario.id}/permisos`}
+                                                className="flex items-center space-x-2 px-3 py-2 text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 rounded-lg transition-all duration-200 font-medium text-sm cursor-pointer"
+                                            >
+                                                <ShieldCheckIcon className="h-4 w-4 flex-shrink-0" />
+                                                <span>Permisos</span>
+                                            </Link>
                                         </div>
                                     </td>
                                 </motion.tr>

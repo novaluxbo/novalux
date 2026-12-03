@@ -14,6 +14,8 @@ import {
     UserCog,
     Building2,
     KeyRound,
+    ShieldCheck,
+    PackageSearch,
 } from 'lucide-react'
 
 // ✅ Roles por NOMBRE, no por ID
@@ -31,15 +33,26 @@ const menuGroups = [
             { id: 'ventas', name: 'Registro de Ventas', icon: ShoppingCart, roles: ROLES_ALL, path: '/dashboard/ventas' },
             { id: 'clientes', name: 'Cartera de Clientes', icon: Users, roles: ROLES_ALL, path: '/dashboard/clientes' },
             { id: 'productos', name: 'Cartera de Productos', icon: Package, roles: ROLES_ALL, path: '/dashboard/cartera-productos' },
+            { id: 'inventarios', name: 'Inventarios', icon: PackageSearch, roles: ROLES_ALL, path: '/dashboard/inventarios' },
             { id: 'traspasos', name: 'Traspaso - Aumentos', icon: ArrowLeftRight, roles: ROLES_ALL, path: '/dashboard/traspasos-aumentos' },
         ],
     },
+    // {
+    //     id: 'administracion',
+    //     label: 'Administración',
+    //     items: [
+    //         { id: 'categorias', name: 'Gestión de Categorías', icon: Tags, roles: ROLES_ADMIN, path: '/dashboard/gestion-categorias' },
+    //         { id: 'usuarios', name: 'Gestión de Usuarios', icon: UserCog, roles: ROLES_ADMIN, path: '/dashboard/gestion-usuarios' },
+    //         { id: 'sucursales', name: 'Gestión de Sucursales', icon: Building2, roles: ROLES_ADMIN, path: '/dashboard/gestion-sucursales' },
+    //     ],
+    // },
     {
         id: 'administracion',
         label: 'Administración',
         items: [
             { id: 'categorias', name: 'Gestión de Categorías', icon: Tags, roles: ROLES_ADMIN, path: '/dashboard/gestion-categorias' },
             { id: 'usuarios', name: 'Gestión de Usuarios', icon: UserCog, roles: ROLES_ADMIN, path: '/dashboard/gestion-usuarios' },
+            { id: 'roles', name: 'Roles y permisos', icon: ShieldCheck, roles: ROLES_ADMIN, path: '/dashboard/roles' },  // ← NUEVO
             { id: 'sucursales', name: 'Gestión de Sucursales', icon: Building2, roles: ROLES_ADMIN, path: '/dashboard/gestion-sucursales' },
         ],
     },

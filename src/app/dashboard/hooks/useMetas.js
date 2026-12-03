@@ -1,6 +1,8 @@
 // src/app/dashboard/hooks/useMetas.js
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 export const useMetas = (categorias, mesNombre, anio = null) => {
     const [metas, setMetas] = useState({});

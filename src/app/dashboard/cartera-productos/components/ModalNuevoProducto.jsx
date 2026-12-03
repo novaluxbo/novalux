@@ -1,3 +1,4 @@
+// src/app/dashboard/cartera-productos/components/ModalNuevoProducto.jsx
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -19,7 +20,8 @@ import {
     ArrowTrendingDownIcon,
     GlobeAltIcon
 } from '@heroicons/react/24/outline';
-import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { usePermisos } from '@/hooks/usePermisos';
 import { parsearFechaVencimiento } from '@/utils/fechasProducto';
 
 export default function ModalNuevoProducto({
@@ -40,7 +42,6 @@ export default function ModalNuevoProducto({
         precio_mayorista: '',
         fecha_vencimiento: '',
         costo: '',
-        comision_variable: '',
         stock_inicial: 0,
         stock_minimo: 0,
         sucursal_id: ''
@@ -50,10 +51,9 @@ export default function ModalNuevoProducto({
     const [codigoDuplicado, setCodigoDuplicado] = useState(null);
     const [validandoCodigo, setValidandoCodigo] = useState(false);
 
-    // ✅ Detectar rol
-    const { values } = useMultiLocalStorageListener(["currentUser"]);
-    const { currentUser } = values;
-    const esAdmin = currentUser?.roles?.nombre === 'admin';
+    const currentUser = useCurrentUser();
+    const { puede } = usePermisos();
+    const puedePrecios = puede('productos.precios');
 
     const verificarCodigoDuplicado = useCallback((codigo) => {
         if (!codigo || !productosExistentes || productosExistentes.length === 0) {
@@ -124,7 +124,6 @@ export default function ModalNuevoProducto({
                 precio_mayorista: '',
                 fecha_vencimiento: '',
                 costo: '',
-                comision_variable: '',
                 stock_inicial: 0,
                 stock_minimo: 0,
                 sucursal_id: ''
@@ -213,7 +212,6 @@ export default function ModalNuevoProducto({
         if (!formData.categoria_id) erroresValidacion.categoria_id = 'La categoría es obligatoria';
         if (!formData.precio || parseFloat(formData.precio) <= 0) erroresValidacion.precio = 'El precio debe ser mayor a 0';
 
-        // ✅ Parsear fecha de vencimiento
         const fechaISO = formData.fecha_vencimiento
             ? parsearFechaVencimiento(formData.fecha_vencimiento)
             : null;
@@ -222,13 +220,12 @@ export default function ModalNuevoProducto({
             erroresValidacion.fecha_vencimiento = 'Formato inválido. Usa DD-MM-YYYY (ej. 24-12-2027)';
         }
 
-        // ✅ Validar restricción por rol (solo admin puede fechas pasadas)
-        if (fechaISO && !esAdmin) {
+        if (fechaISO && !puedePrecios) {
             const hoy = new Date();
             hoy.setHours(0, 0, 0, 0);
             const fv = new Date(fechaISO + 'T00:00:00');
             if (fv < hoy) {
-                erroresValidacion.fecha_vencimiento = 'Solo administradores pueden registrar fechas pasadas';
+                erroresValidacion.fecha_vencimiento = 'Solo usuarios con permiso de precios pueden registrar fechas pasadas';
             }
         }
 
@@ -255,7 +252,6 @@ export default function ModalNuevoProducto({
             precio_mayorista: formData.precio_mayorista !== '' ? parseFloat(formData.precio_mayorista) : null,
             fecha_vencimiento: fechaISO,
             costo: formData.costo ? parseFloat(formData.costo) : null,
-            comision_variable: formData.comision_variable ? parseFloat(formData.comision_variable) : null,
             stock_inicial: parseInt(formData.stock_inicial) || 0,
             stock_minimo: parseInt(formData.stock_minimo) || 0,
             activo: true
@@ -275,17 +271,11 @@ export default function ModalNuevoProducto({
     };
 
     const categoriaSeleccionada = categorias.find(cat => cat.id === parseInt(formData.categoria_id));
-    const permiteComisionVariable = categoriaSeleccionada?.reglas_comision?.comision_variable === true;
 
     const margenBruto = formData.precio && formData.costo
         ? ((parseFloat(formData.precio) - parseFloat(formData.costo)) / parseFloat(formData.precio) * 100).toFixed(1)
         : null;
 
-    const porcentajeComision = formData.comision_variable && formData.precio
-        ? ((parseFloat(formData.comision_variable) / parseFloat(formData.precio)) * 100).toFixed(1)
-        : null;
-
-    // Animaciones
     const modalVariants = {
         hidden: { opacity: 0, scale: 0.95, y: 20 },
         visible: { opacity: 1, scale: 1, y: 0, transition: { duration: 0.3, ease: "easeOut" } },
@@ -669,8 +659,8 @@ export default function ModalNuevoProducto({
                                     />
                                     <p className="text-xs text-gray-500 flex items-center mt-1">
                                         <InformationCircleIcon className="h-3 w-3 mr-1" />
-                                        {esAdmin
-                                            ? 'Admin: puede usar fechas pasadas o futuras'
+                                        {puedePrecios
+                                            ? 'Puede usar fechas pasadas o futuras'
                                             : 'Solo fechas futuras (a partir de hoy)'}
                                     </p>
                                     {errors.fecha_vencimiento && (
@@ -729,73 +719,6 @@ export default function ModalNuevoProducto({
                                                 )}
                                             </span>
                                         </div>
-                                    )}
-                                </motion.div>
-
-                                {/* Comisión Variable */}
-                                <motion.div variants={itemVariants} className="space-y-2">
-                                    <label className="block text-sm font-semibold text-gray-700 flex items-center">
-                                        <CurrencyDollarIcon className="h-4 w-4 mr-2 text-gray-400" />
-                                        Comisión Variable
-                                    </label>
-                                    <div className="relative">
-                                        <span className="absolute left-3 top-3 text-gray-500">Bs.</span>
-                                        <motion.input
-                                            whileFocus="focus"
-                                            variants={inputFocusVariants}
-                                            type="text"
-                                            inputMode="decimal"
-                                            name="comision_variable"
-                                            value={formData.comision_variable}
-                                            disabled={!permiteComisionVariable}
-                                            onChange={(e) => {
-                                                if (!permiteComisionVariable) return;
-
-                                                let value = e.target.value
-                                                    .replace(/[^0-9.]/g, '')
-                                                    .replace(/(\..*)\./g, '$1');
-
-                                                handleChange({
-                                                    target: { name: "comision_variable", value }
-                                                });
-                                            }}
-                                            className={`w-full pl-10 pr-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 ${!permiteComisionVariable
-                                                ? 'bg-gray-100 text-gray-500 cursor-not-allowed border-gray-300'
-                                                : errors.comision_variable
-                                                    ? 'border-red-300 bg-red-50 text-red-900'
-                                                    : 'border-gray-300 bg-gray-50 text-gray-900'
-                                                }`}
-                                            placeholder={permiteComisionVariable ? "0.00" : "No permitido"}
-                                        />
-                                    </div>
-                                    <div className="flex items-center justify-between">
-                                        <div className="text-xs text-gray-500 mt-1">
-                                            {categoriaSeleccionada ? (
-                                                <div className="flex items-center">
-                                                    <InformationCircleIcon className="h-3 w-3 mr-1" />
-                                                    {permiteComisionVariable
-                                                        ? <span className='text-green-600'>Comisión variable permitida</span>
-                                                        : <span className="text-orange-600">No permitida para esta categoría</span>
-                                                    }
-                                                </div>
-                                            ) : (
-                                                <div className="flex items-center">
-                                                    <InformationCircleIcon className="h-3 w-3 mr-1" />
-                                                    Selecciona una categoría
-                                                </div>
-                                            )}
-                                        </div>
-                                        {formData.comision_variable && formData.precio && (
-                                            <div className="text-xs text-blue-600 font-medium">
-                                                {porcentajeComision}% del precio
-                                            </div>
-                                        )}
-                                    </div>
-                                    {errors.comision_variable && (
-                                        <p className="text-red-500 text-sm mt-1 flex items-center">
-                                            <ExclamationCircleIcon className="h-3 w-3 mr-1" />
-                                            {errors.comision_variable}
-                                        </p>
                                     )}
                                 </motion.div>
 

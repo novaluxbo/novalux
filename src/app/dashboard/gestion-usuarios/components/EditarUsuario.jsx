@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     XMarkIcon,
@@ -14,6 +14,8 @@ import {
     BuildingOfficeIcon,
     PowerIcon
 } from '@heroicons/react/24/outline';
+
+const supabase = createClient()
 
 export default function EditarUsuario({
     usuario,

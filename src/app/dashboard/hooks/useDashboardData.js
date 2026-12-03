@@ -1,8 +1,10 @@
 // src/app/dashboard/hooks/useDashboardData.js
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
 import { getItem } from '@/lib/storage';
 import { getBoliviaYearRangeUTC } from '@/utils/dateUtils';
+
+const supabase = createClient()
 
 const PAGE_SIZE = 1000;
 

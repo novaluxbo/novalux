@@ -1,13 +1,10 @@
 // src/app/dashboard/gestion-categorias/components/Tabla.jsx
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 import LoadingState from '@/components/ui/LoadingState';
-
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     TagIcon, CubeIcon, CheckCircleIcon, XCircleIcon,
-    CurrencyDollarIcon, ChartBarIcon, PencilIcon,
-    FunnelIcon, InformationCircleIcon, AdjustmentsHorizontalIcon,
-    TrashIcon, ArrowPathIcon
+    PencilIcon, FunnelIcon, TrashIcon, ArrowPathIcon
 } from '@heroicons/react/24/outline';
 
 const COLORES_ESTADO = {
@@ -15,12 +12,7 @@ const COLORES_ESTADO = {
     inactiva: 'bg-rose-100 text-rose-800 border-rose-300',
 };
 
-const formatBs = (monto) => {
-    if (monto === null || monto === undefined) return 'Bs. 0.00';
-    return `Bs. ${parseFloat(monto).toFixed(2)}`;
-};
-
-const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReactivar, onReglasComision }) => {
+const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReactivar }) => {
     const [filtroActivo, setFiltroActivo] = useState('activos');
 
     const categoriasFiltradas = useMemo(() => {
@@ -37,72 +29,6 @@ const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReact
         const totalProductos = categoriasFiltradas.reduce((sum, cat) => sum + (cat.total_productos || 0), 0);
         return { activas, inactivas, totalProductos };
     }, [categoriasFiltradas]);
-
-    const renderDetallesComision = useCallback((categoria) => {
-        const { tipo_comision_mostrar, detalles_comision } = categoria;
-
-        if (!detalles_comision) {
-            return (
-                <div className="flex items-center justify-center gap-1">
-                    <CurrencyDollarIcon className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                    <span className="text-xs text-emerald-900 truncate max-w-[100px] sm:max-w-none">
-                        {tipo_comision_mostrar || 'Sin configurar'}
-                    </span>
-                </div>
-            );
-        }
-
-        if (tipo_comision_mostrar === 'Escalonada') {
-            return (
-                <div className="space-y-0.5 text-center">
-                    <div className="flex items-center justify-center gap-1">
-                        <ChartBarIcon className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                        <span className="text-xs font-semibold text-emerald-900 hidden sm:inline">Escalonada</span>
-                    </div>
-                    <div className="text-[9px] sm:text-[10px] text-emerald-700 leading-tight">
-                        <div>B: <b className="text-emerald-800">{formatBs(detalles_comision.base)}</b></div>
-                        <div>H: <b className="text-amber-700">{detalles_comision.limite} uds</b></div>
-                        <div>D: <b className="text-orange-700">{formatBs(detalles_comision.post_limite)}</b></div>
-                    </div>
-                </div>
-            );
-        }
-
-        if (tipo_comision_mostrar?.startsWith('Fija')) {
-            return (
-                <div className="flex items-center justify-center gap-1">
-                    <CurrencyDollarIcon className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                    <div className="text-center">
-                        <div className="text-xs font-semibold text-emerald-900 hidden sm:inline">Fija</div>
-                        {detalles_comision.base && (
-                            <div className="text-[10px] text-amber-700 font-bold">
-                                {formatBs(detalles_comision.base)}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            );
-        }
-
-        if (tipo_comision_mostrar?.includes('Variable')) {
-            return (
-                <div className="flex items-center justify-center gap-1">
-                    <AdjustmentsHorizontalIcon className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                    <div className="text-center">
-                        <div className="text-xs font-semibold text-emerald-900 hidden sm:inline">Variable</div>
-                        <div className="text-[9px] sm:text-[10px] text-emerald-700 font-medium">Por prod.</div>
-                    </div>
-                </div>
-            );
-        }
-
-        return (
-            <div className="flex items-center justify-center gap-1">
-                <InformationCircleIcon className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                <span className="text-xs text-emerald-900 truncate">{tipo_comision_mostrar}</span>
-            </div>
-        );
-    }, []);
 
     if (loading && categorias.length === 0) {
         return <LoadingState message="Cargando categorías..." />;
@@ -166,9 +92,6 @@ const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReact
                             <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider hidden md:table-cell">
                                 Activos
                             </th>
-                            <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider">
-                                Comisión
-                            </th>
                             <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider hidden sm:table-cell">
                                 Estado
                             </th>
@@ -225,11 +148,6 @@ const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReact
                                             </div>
                                         </td>
 
-                                        {/* Comisión */}
-                                        <td className="px-1 sm:px-2 py-2 sm:py-3 text-center">
-                                            {renderDetallesComision(categoria)}
-                                        </td>
-
                                         {/* Estado */}
                                         <td className="px-1 sm:px-2 py-2 sm:py-3 text-center hidden sm:table-cell">
                                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${categoria.activo ? COLORES_ESTADO.activa : COLORES_ESTADO.inactiva}`}>
@@ -241,14 +159,6 @@ const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReact
                                         {/* Acciones */}
                                         <td className="px-1 sm:px-2 py-2 sm:py-3 text-center">
                                             <div className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5">
-                                                <button
-                                                    onClick={() => onReglasComision(categoria)}
-                                                    className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-[10px] font-semibold transition-colors w-full sm:w-auto cursor-pointer"
-                                                >
-                                                    <ChartBarIcon className="h-3 w-3" />
-                                                    <span>Reglas</span>
-                                                </button>
-
                                                 <button
                                                     onClick={() => onEditar(categoria)}
                                                     className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-200 text-[10px] font-semibold transition-colors w-full sm:w-auto cursor-pointer"
@@ -280,7 +190,7 @@ const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReact
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan="6" className="px-4 py-12">
+                                    <td colSpan="5" className="px-4 py-12">
                                         <div className="text-center">
                                             <div className="mx-auto w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center mb-3">
                                                 <TagIcon className="h-6 w-6 text-amber-500" />

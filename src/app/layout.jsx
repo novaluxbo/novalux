@@ -2,6 +2,8 @@
 import { Inter } from 'next/font/google'
 import './globals.css'
 import { AuthProvider } from '@/contexts/AuthContext'
+import { PermisosProvider } from '@/contexts/PermisosContext'
+import { SucursalProvider } from '@/contexts/SucursalContext'
 import { Toaster } from 'react-hot-toast'
 import PageTitleHandler from '@/components/title/PageTitleHandler'
 
@@ -21,24 +23,28 @@ export default function RootLayout({ children }) {
     <html lang="es">
       <body className={inter.className}>
         <AuthProvider>
-          {children}
-          <PageTitleHandler />
-          <Toaster
-            position="bottom-right"
-            reverseOrder={false}
-            toastOptions={{
-              duration: 4000,
-              style: {
-                background: '#fff',
-                color: '#1f2937',
-                boxShadow: '0 10px 25px -3px rgba(0, 0, 0, 0.1)',
-                borderRadius: '12px',
-                border: '1px solid #e5e7eb',
-              },
-              success: { style: { background: '#4ade80', color: 'black' } },
-              error: { style: { background: '#f87171', color: 'black' } },
-            }}
-          />
+          <PermisosProvider>
+            <SucursalProvider>
+              {children}
+              <PageTitleHandler />
+              <Toaster
+                position="bottom-right"
+                reverseOrder={false}
+                toastOptions={{
+                  duration: 4000,
+                  style: {
+                    background: '#fff',
+                    color: '#1f2937',
+                    boxShadow: '0 10px 25px -3px rgba(0, 0, 0, 0.1)',
+                    borderRadius: '12px',
+                    border: '1px solid #e5e7eb',
+                  },
+                  success: { style: { background: '#4ade80', color: 'black' } },
+                  error: { style: { background: '#f87171', color: 'black' } },
+                }}
+              />
+            </SucursalProvider>
+          </PermisosProvider>
         </AuthProvider>
       </body>
     </html>

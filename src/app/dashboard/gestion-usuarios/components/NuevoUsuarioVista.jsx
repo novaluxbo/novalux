@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     XMarkIcon,
@@ -15,6 +15,8 @@ import {
     PowerIcon,
     UserPlusIcon
 } from '@heroicons/react/24/outline';
+
+const supabase = createClient()
 
 export default function NuevoUsuarioVista({ onCancelar, onUsuarioCreado, crearUsuario }) {
     const [loading, setLoading] = useState(false);

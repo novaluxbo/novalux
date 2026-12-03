@@ -1,7 +1,9 @@
 // hooks/useUsuarios.js
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
 import bcrypt from 'bcryptjs';
+
+const supabase = createClient()
 
 const USUARIOS_SELECT = `
   *,

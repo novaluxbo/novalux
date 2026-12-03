@@ -4,8 +4,16 @@
 import { motion } from 'framer-motion';
 import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
 import { UserCircleIcon, ShieldCheckIcon, Building2 } from 'lucide-react';
+import { usePermisos } from '@/hooks/usePermisos'
 
 export default function Header() {
+
+    const { permisos, puede, loading } = usePermisos()
+
+    console.log('Permisos:', permisos)
+    console.log('¿Puede anular ventas?', puede('ventas.anular'))
+
+
     const { values } = useMultiLocalStorageListener([
         "sucursalSeleccionada",
         "currentUser",

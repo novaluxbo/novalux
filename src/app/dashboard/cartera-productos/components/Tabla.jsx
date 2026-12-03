@@ -1,9 +1,11 @@
 // src/app/dashboard/gestion-productos/components/Tabla.jsx
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { usePermisos } from '@/hooks/usePermisos';
 import { formatearFechaVencimiento, estadoVencimiento } from '@/utils/fechasProducto';
 import LoadingState from '@/components/ui/LoadingState';
+
 const COLORES_CATEGORIA = [
     { bg: 'bg-blue-100', text: 'text-blue-800' },
     { bg: 'bg-amber-100', text: 'text-amber-800' },
@@ -69,8 +71,9 @@ export default function Tabla({
 }) {
     const [visibleCount, setVisibleCount] = useState(20);
     const tableContainerRef = useRef(null);
-    const { values } = useMultiLocalStorageListener(["currentUser"]);
-    const { currentUser } = values;
+    const currentUser = useCurrentUser();
+    const { puede } = usePermisos();
+    const puedeEditar = puede('productos.editar');
 
     const productosFiltrados = useMemo(() => {
         return productos.filter(producto => {
@@ -147,7 +150,6 @@ export default function Tabla({
                             <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider hidden lg:table-cell">Sucursal / Categoría</th>
                             <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider">Precios</th>
                             <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider hidden md:table-cell">Stock</th>
-                            <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider hidden xl:table-cell">Comisión</th>
                             <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider">Vencimiento</th>
                             <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider">Acc.</th>
                         </tr>
@@ -207,15 +209,6 @@ export default function Tabla({
                                             <span className="text-[10px] sm:text-xs text-emerald-600">Mín: {producto.stock_minimo}</span>
                                         </div>
                                     </td>
-                                    <td className="px-1 sm:px-2 py-2 text-center whitespace-nowrap text-xs sm:text-sm text-emerald-950 hidden xl:table-cell">
-                                        <span className="inline-flex px-2 py-1 font-semibold rounded-full">
-                                            {producto.comision_variable
-                                                ? `Bs. ${parseFloat(producto.comision_variable).toFixed(2)}`
-                                                : producto.categorias?.reglas_comision?.comision_base
-                                                    ? `Bs. ${parseFloat(producto.categorias.reglas_comision.comision_base).toFixed(2)}`
-                                                    : '-'}
-                                        </span>
-                                    </td>
                                     <td className="px-1 sm:px-2 py-2 text-center whitespace-nowrap">
                                         {producto.fecha_vencimiento ? (
                                             <div className="flex flex-col items-center gap-0.5">
@@ -239,11 +232,11 @@ export default function Tabla({
                                     </td>
                                     <td className="px-1 sm:px-2 py-2 text-center whitespace-nowrap text-xs sm:text-sm font-medium">
                                         <button
-                                            onClick={() => currentUser?.roles?.nombre === 'admin' && onEditar(producto)}
-                                            disabled={currentUser?.roles?.nombre !== 'admin'}
+                                            onClick={() => puedeEditar && onEditar(producto)}
+                                            disabled={!puedeEditar}
                                             className={`
                                                 rounded-full px-2 py-1 transition-colors text-[10px] sm:text-xs font-semibold
-                                                ${currentUser?.roles?.nombre === 'admin'
+                                                ${puedeEditar
                                                     ? 'text-amber-900 cursor-pointer hover:text-amber-700 bg-amber-100'
                                                     : 'text-emerald-400 cursor-not-allowed bg-emerald-100'
                                                 }

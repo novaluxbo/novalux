@@ -1,6 +1,8 @@
 // src/app/dashboard/ventas/hooks/useVentaNota.js
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 export function useVentaNota({ debounceMs = 600, okMs = 1200 } = {}) {
     // { [id]: 'guardando' | 'ok' | 'error' }

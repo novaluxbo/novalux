@@ -1,6 +1,8 @@
 // src/app/dashboard/hooks/useClientes.js
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient()
 
 const PAGE_SIZE = 1000;
 

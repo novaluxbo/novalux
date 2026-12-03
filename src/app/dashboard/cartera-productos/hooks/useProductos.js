@@ -1,6 +1,10 @@
+// src/app/dashboard/cartera-productos/hooks/useProductos.js
 import { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabase/client';
-import { useMultiLocalStorageListener } from '@/hooks/listener/useLocalStorageListener';
+import { createClient } from '@/lib/supabase/client';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { usePermisos } from '@/hooks/usePermisos';
+
+const supabase = createClient();
 
 export const useProductos = (sucursalId) => {
     const [productos, setProductos] = useState([]);
@@ -9,6 +13,8 @@ export const useProductos = (sucursalId) => {
     const [catalogoGlobal, setCatalogoGlobal] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const currentUser = useCurrentUser();
+    const { puede } = usePermisos();
 
     useEffect(() => {
         cargarProductos();
@@ -24,35 +30,28 @@ export const useProductos = (sucursalId) => {
 
         setLoading(true);
         try {
-            const { data, error } = await supabase
+            const { data: catalogo, error: errCat } = await supabase
+                .from('productos')
+                .select(`
+                id, codigo, nombre, descripcion, precio, precio_mayorista,
+                fecha_vencimiento, costo, activo, created_at, updated_at,
+                categoria_id,
+                categorias ( id, nombre )
+            `)
+                .order('codigo', { ascending: true });
+
+            if (errCat) throw errCat;
+
+            const { data: stocks, error: errStock } = await supabase
                 .from('productos_stock')
                 .select(`
-                *,
-                producto:producto_id (
-                    id,
-                    codigo,
-                    nombre,
-                    descripcion,
-                    precio,
-                    precio_mayorista,
-                    fecha_vencimiento,
-                    costo,
-                    comision_variable,
-                    activo,
-                    created_at,
-                    updated_at,
-                    categoria_id,
-                    categorias (
-                        id,
-                        nombre,
-                        reglas_comision
-                    )
-                )
+                id, producto_id, sucursal_id,
+                stock_actual, stock_inicial, stock_minimo, activo,
+                created_at, updated_at
             `)
-                .eq('sucursal_id', sucursal_id)
-                .order('producto(codigo)', { ascending: true });
+                .eq('sucursal_id', sucursal_id);
 
-            if (error) throw error;
+            if (errStock) throw errStock;
 
             const { data: sucursalData } = await supabase
                 .from('sucursales')
@@ -60,38 +59,48 @@ export const useProductos = (sucursalId) => {
                 .eq('id', sucursal_id)
                 .maybeSingle();
 
-            const productosFormateados = data
-                .filter(item => item.producto !== null)
-                .map(item => ({
-                    id: item.producto.id,
-                    codigo: item.producto.codigo,
-                    nombre: item.producto.nombre,
-                    descripcion: item.producto.descripcion,
-                    precio: item.producto.precio,
-                    precio_mayorista: item.producto.precio_mayorista,
-                    fecha_vencimiento: item.producto.fecha_vencimiento,
-                    costo: item.producto.costo,
-                    comision_variable: item.producto.comision_variable,
-                    stock_actual: item.stock_actual,
-                    stock_inicial: item.stock_inicial,
-                    stock_minimo: item.stock_minimo,
-                    activo: item.producto.activo,
-                    created_at: item.producto.created_at,
-                    updated_at: item.producto.updated_at,
-                    categoria_id: item.producto.categoria_id,
+            const stockPorProducto = new Map(
+                (stocks || []).map(s => [s.producto_id, s])
+            );
+
+            const productosFormateados = (catalogo || []).map(item => {
+                const stock = stockPorProducto.get(item.id) || null;
+
+                return {
+                    id: item.id,
+                    codigo: item.codigo,
+                    nombre: item.nombre,
+                    descripcion: item.descripcion,
+                    precio: item.precio,
+                    precio_mayorista: item.precio_mayorista,
+                    fecha_vencimiento: item.fecha_vencimiento,
+                    costo: item.costo,
+                    stock_actual: stock?.stock_actual ?? 0,
+                    stock_inicial: stock?.stock_inicial ?? 0,
+                    stock_minimo: stock?.stock_minimo ?? 0,
+
+                    activo: (item.activo === true) && (stock?.activo ?? true),
+                    activo_global: item.activo,
+                    activo_sucursal: stock?.activo ?? true,
+
+                    created_at: item.created_at,
+                    updated_at: item.updated_at,
+                    categoria_id: item.categoria_id,
                     sucursal_id: sucursal_id,
-                    categorias: item.producto.categorias,
+                    categorias: item.categorias,
                     sucursales: sucursalData || { id: sucursal_id, nombre: 'Cargando...' },
-                    stock_id: item.id,
-                    stock_created_at: item.created_at,
-                    stock_updated_at: item.updated_at
-                }));
+                    stock_id: stock?.id ?? null,
+                    stock_created_at: stock?.created_at ?? null,
+                    stock_updated_at: stock?.updated_at ?? null
+                };
+            });
 
             setProductos(productosFormateados);
         } catch (error) {
-            const errorMessage = error.message || error.details || JSON.stringify(error);
-            setError(errorMessage);
-            console.error('Error cargando productos:', error);
+            console.error('ERROR REAL:', error);
+            const errorMessage =
+                error?.message || error?.details || error?.hint || JSON.stringify(error);
+            setError(errorMessage || 'Error desconocido cargando productos');
         } finally {
             setLoading(false);
         }
@@ -111,35 +120,19 @@ export const useProductos = (sucursalId) => {
         }
     };
 
-    const { values: localStorageValues } = useMultiLocalStorageListener(['currentUser']);
-
-    const getCurrentUser = () => {
-        return localStorageValues.currentUser?.roles?.nombre || null;
-    };
-
     const cargarCategorias = async () => {
         try {
             const { data, error } = await supabase
                 .from('categorias')
-                .select('id, nombre, reglas_comision')
+                .select('id, nombre')
                 .eq('activo', true)
                 .order('nombre');
 
             if (error) throw error;
             setCategorias(data || []);
         } catch (error) {
-            console.error('Error cargando categorías:', error);
+            console.error('Error cargando categorías:', error?.message || error, error);
         }
-    };
-
-    const categoriaPermiteComisionVariable = (categoriaId) => {
-        const id = parseInt(categoriaId);
-        if (isNaN(id)) return false;
-
-        const categoria = categorias.find(cat => cat.id === id);
-        if (!categoria || !categoria.reglas_comision) return false;
-
-        return categoria.reglas_comision.comision_variable === true;
     };
 
     const validarProducto = (productoData) => {
@@ -158,27 +151,14 @@ export const useProductos = (sucursalId) => {
             errors.precio = 'Precio debe ser mayor o igual a 0';
         }
 
-        if (productoData.comision_variable !== null && productoData.comision_variable !== undefined && productoData.comision_variable !== '') {
-            const comisionValor = parseFloat(productoData.comision_variable);
-
-            if (isNaN(comisionValor) || comisionValor < 0) {
-                errors.comision_variable = 'Comisión variable debe ser un número mayor o igual a 0';
-            } else if (!categoriaPermiteComisionVariable(productoData.categoria_id)) {
-                errors.comision_variable = 'La categoría seleccionada no permite comisión variable';
-            }
-        }
-
-        // ✅ Validar fecha de vencimiento según rol (por nombre, no por id)
         if (productoData.fecha_vencimiento) {
-            const esAdminUsuario = localStorageValues.currentUser?.roles?.nombre === 'admin';
-
-            if (!esAdminUsuario) {
+            if (!puede('productos.precios')) {
                 const hoy = new Date();
                 hoy.setHours(0, 0, 0, 0);
                 const fechaVenc = new Date(productoData.fecha_vencimiento + 'T00:00:00');
 
                 if (!isNaN(fechaVenc.getTime()) && fechaVenc < hoy) {
-                    errors.fecha_vencimiento = 'Solo administradores pueden registrar fechas pasadas. Debes usar una fecha futura.';
+                    errors.fecha_vencimiento = 'Solo usuarios con permiso de precios pueden registrar fechas pasadas. Debes usar una fecha futura.';
                 }
             }
         }
@@ -192,6 +172,13 @@ export const useProductos = (sucursalId) => {
     const crearProducto = async (productoData) => {
         setLoading(true);
         setError(null);
+
+        if (!sucursal_id) {
+            const msg = 'No hay sucursal seleccionada. Selecciona una sucursal antes de crear un producto.';
+            setError(msg);
+            setLoading(false);
+            return { success: false, error: msg, errors: { general: msg } };
+        }
 
         const validacion = validarProducto(productoData);
         if (!validacion.isValid) {
@@ -238,9 +225,6 @@ export const useProductos = (sucursalId) => {
                         : null,
                     fecha_vencimiento: productoData.fecha_vencimiento || null,
                     costo: productoData.costo ? parseFloat(productoData.costo) : null,
-                    comision_variable: categoriaPermiteComisionVariable(productoData.categoria_id) && productoData.comision_variable
-                        ? parseFloat(productoData.comision_variable)
-                        : null,
                     activo: true
                 })
                 .select()
@@ -265,7 +249,8 @@ export const useProductos = (sucursalId) => {
                 sucursal_id: s.id,
                 stock_actual: s.id === sucursal_id ? stockInicial : 0,
                 stock_inicial: s.id === sucursal_id ? stockInicial : 0,
-                stock_minimo: s.id === sucursal_id ? stockMinimo : 0
+                stock_minimo: s.id === sucursal_id ? stockMinimo : 0,
+                activo: true
             }));
 
             const { data: stocksCreados, error: errorStock } = await supabase
@@ -296,11 +281,12 @@ export const useProductos = (sucursalId) => {
                 precio_mayorista: nuevoCatalogo.precio_mayorista,
                 fecha_vencimiento: nuevoCatalogo.fecha_vencimiento,
                 costo: nuevoCatalogo.costo,
-                comision_variable: nuevoCatalogo.comision_variable,
                 stock_actual: stockActual?.stock_actual ?? 0,
                 stock_inicial: stockActual?.stock_inicial ?? 0,
                 stock_minimo: stockActual?.stock_minimo ?? 0,
                 activo: nuevoCatalogo.activo,
+                activo_global: nuevoCatalogo.activo,
+                activo_sucursal: stockActual?.activo ?? true,
                 created_at: nuevoCatalogo.created_at,
                 updated_at: nuevoCatalogo.updated_at,
                 categoria_id: nuevoCatalogo.categoria_id,
@@ -343,6 +329,13 @@ export const useProductos = (sucursalId) => {
         setLoading(true);
         setError(null);
 
+        if (!sucursal_id) {
+            const msg = 'No hay sucursal seleccionada. Selecciona una sucursal antes de editar.';
+            setError(msg);
+            setLoading(false);
+            return { success: false, error: msg, errors: { general: msg } };
+        }
+
         const validacion = validarProducto(productoData);
         if (!validacion.isValid) {
             const errorMsg = 'Errores de validación: ' + JSON.stringify(validacion.errors);
@@ -361,9 +354,7 @@ export const useProductos = (sucursalId) => {
                 .neq('id', id)
                 .maybeSingle();
 
-            if (errorCodigo && errorCodigo.code !== 'PGRST116') {
-                throw errorCodigo;
-            }
+            if (errorCodigo && errorCodigo.code !== 'PGRST116') throw errorCodigo;
 
             if (codigoExistente) {
                 const msg = `El código "${codigoNormalizado}" ya existe en el catálogo (producto: "${codigoExistente.nombre}"). Los códigos son únicos globalmente.`;
@@ -387,40 +378,44 @@ export const useProductos = (sucursalId) => {
                         : null,
                     fecha_vencimiento: productoData.fecha_vencimiento || null,
                     costo: productoData.costo ? parseFloat(productoData.costo) : null,
-                    comision_variable: categoriaPermiteComisionVariable(productoData.categoria_id) && productoData.comision_variable
-                        ? parseFloat(productoData.comision_variable)
-                        : null,
-                    activo: productoData.activo,
                     updated_at: new Date().toISOString()
                 })
                 .eq('id', id)
-                .select(`
-                *,
-                categorias (*)
-            `)
+                .select(`*, categorias (*)`)
                 .single();
 
             if (errorCatalogo) throw errorCatalogo;
 
-            const { error: errorStock } = await supabase
-                .from('productos_stock')
-                .update({
-                    stock_minimo: parseInt(productoData.stock_minimo) || 0,
-                    updated_at: new Date().toISOString()
-                })
-                .eq('producto_id', id)
-                .eq('sucursal_id', sucursal_id);
+            const puedeDesactivar = puede('productos.desactivar') || puede('productos.admin');
 
-            if (errorStock) throw errorStock;
+            console.log('🔑 puedeDesactivar →', puedeDesactivar);
+            console.log('🔑 sucursal_id →', sucursal_id);
+            console.log('🔑 productoData.activo →', productoData.activo);
+            console.log('🔑 id →', id);
 
-            const { data: stockActualizado, error: errorStockGet } = await supabase
+            const stockPayload = {
+                producto_id: id,
+                sucursal_id: sucursal_id,
+                stock_minimo: parseInt(productoData.stock_minimo) || 0,
+                updated_at: new Date().toISOString()
+            };
+
+            if (puedeDesactivar && productoData.activo !== undefined) {
+                stockPayload.activo = productoData.activo;
+            }
+
+            console.log('🔍 stockPayload →', stockPayload);
+
+            const { data: stockUpsert, error: errorStock } = await supabase
                 .from('productos_stock')
-                .select('*')
-                .eq('producto_id', id)
-                .eq('sucursal_id', sucursal_id)
+                .upsert(stockPayload, { onConflict: 'producto_id,sucursal_id' })
+                .select()
                 .single();
 
-            if (errorStockGet && errorStockGet.code !== 'PGRST116') throw errorStockGet;
+            console.log('🔍 stockUpsert →', stockUpsert);
+            console.log('🔍 errorStock →', errorStock);
+
+            if (errorStock) throw errorStock;
 
             const { data: sucursalInfo } = await supabase
                 .from('sucursales')
@@ -430,23 +425,26 @@ export const useProductos = (sucursalId) => {
 
             const productoCompleto = {
                 ...catalogoActualizado,
-                sucursal_id: sucursal_id,
-                stock_actual: stockActualizado?.stock_actual || 0,
-                stock_inicial: stockActualizado?.stock_inicial || 0,
-                stock_minimo: stockActualizado?.stock_minimo || parseInt(productoData.stock_minimo) || 0,
-                stock_id: stockActualizado?.id,
-                stock_created_at: stockActualizado?.created_at,
-                stock_updated_at: stockActualizado?.updated_at,
+                sucursal_id,
+                stock_actual: stockUpsert?.stock_actual ?? 0,
+                stock_inicial: stockUpsert?.stock_inicial ?? 0,
+                stock_minimo: stockUpsert?.stock_minimo ?? 0,
+
+                activo: (catalogoActualizado.activo === true) && (stockUpsert?.activo ?? true),
+                activo_global: catalogoActualizado.activo,
+                activo_sucursal: stockUpsert?.activo ?? true,
+
+                stock_id: stockUpsert?.id,
+                stock_created_at: stockUpsert?.created_at,
+                stock_updated_at: stockUpsert?.updated_at,
                 sucursales: sucursalInfo
             };
 
-            setProductos(prev => prev.map(prod =>
-                prod.id === id ? productoCompleto : prod
-            ));
+            setProductos(prev => prev.map(prod => prod.id === id ? productoCompleto : prod));
 
             setCatalogoGlobal(prev => prev.map(cat =>
                 cat.id === id
-                    ? { ...cat, codigo: catalogoActualizado.codigo, nombre: catalogoActualizado.nombre, activo: catalogoActualizado.activo }
+                    ? { ...cat, codigo: catalogoActualizado.codigo, nombre: catalogoActualizado.nombre }
                     : cat
             ));
 
@@ -455,43 +453,59 @@ export const useProductos = (sucursalId) => {
             const errorMessage = error.message || error.details || JSON.stringify(error);
             setError(errorMessage);
             console.error('Error actualizando producto:', error);
-            return {
-                success: false,
-                error: errorMessage,
-                errors: { general: errorMessage }
-            };
+            return { success: false, error: errorMessage, errors: { general: errorMessage } };
         } finally {
             setLoading(false);
         }
     };
 
     const eliminarProducto = async (id) => {
+        console.log('🔍 eliminarProducto →', { id, sucursal_id });
+
         setLoading(true);
+        setError(null);
+
+        if (!sucursal_id) {
+            const msg = 'No hay sucursal seleccionada. Selecciona una sucursal antes de desactivar.';
+            console.error('❌ eliminarProducto sin sucursal_id');
+            setError(msg);
+            setLoading(false);
+            return { success: false, error: msg };
+        }
+
         try {
             const { error } = await supabase
-                .from('productos')
-                .update({
-                    activo: false,
-                    updated_at: new Date().toISOString()
-                })
-                .eq('id', id);
+                .from('productos_stock')
+                .upsert(
+                    {
+                        producto_id: id,
+                        sucursal_id: sucursal_id,
+                        activo: false,
+                        stock_actual: 0,
+                        stock_inicial: 0,
+                        stock_minimo: 0,
+                        updated_at: new Date().toISOString()
+                    },
+                    { onConflict: 'producto_id,sucursal_id' }
+                );
 
             if (error) throw error;
 
-            setProductos(prev => prev.filter(prod => prod.id !== id));
-            setCatalogoGlobal(prev => prev.map(cat =>
-                cat.id === id ? { ...cat, activo: false } : cat
-            ));
+            setProductos(prev =>
+                prev.map(prod =>
+                    prod.id === id
+                        ? { ...prod, activo: false, activo_sucursal: false }
+                        : prod
+                )
+            );
 
+            console.log('✅ eliminarProducto OK (solo sucursal', sucursal_id, ')');
             return { success: true };
         } catch (error) {
-            const errorMessage = error.message || error.details || JSON.stringify(error);
-            setError(errorMessage);
-            console.error('Error eliminando producto:', error);
-            return {
-                success: false,
-                error: errorMessage
-            };
+            console.error('ERROR eliminarProducto:', error);
+            const msg = error?.message || error?.details || JSON.stringify(error);
+            setError(msg);
+            return { success: false, error: msg };
         } finally {
             setLoading(false);
         }
@@ -513,17 +527,17 @@ export const useProductos = (sucursalId) => {
         categorias,
         loading,
         error,
-        currentUser: getCurrentUser(),
+        currentUser: currentUser?.roles?.nombre || null,
         crearProducto,
         actualizarProducto,
         eliminarProducto,
-        categoriaPermiteComisionVariable,
         validarProducto,
         obtenerStock,
         tieneStockSuficiente,
         recargarProductos: () => {
             cargarProductos();
             cargarCatalogoGlobal();
+            cargarCategorias();
         }
     };
 };

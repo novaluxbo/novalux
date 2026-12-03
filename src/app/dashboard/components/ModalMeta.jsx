@@ -1,9 +1,15 @@
 // src/app/dashboard/components/ModalMeta.jsx
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
+import { usePermisos } from '@/hooks/usePermisos';
 
-export default function ModalMeta({ isOpen, onClose, categories, currentMonth, rolNombre }) {
+const supabase = createClient()
+
+export default function ModalMeta({ isOpen, onClose, categories, currentMonth }) {
+    const { puede } = usePermisos();
+    const isAdmin = puede('categorias.metas');
+
     const [localMetas, setLocalMetas] = useState({});
     const [localTypes, setLocalTypes] = useState({});
     const [loading, setLoading] = useState(true);
@@ -16,11 +22,7 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
     const [availableYears, setAvailableYears] = useState([]);
     const [loadingPeriods, setLoadingPeriods] = useState(true);
 
-    // 🔥 NUEVO: Estado para datos de ventas por categoría
     const [ventasPorCategoria, setVentasPorCategoria] = useState({});
-
-    // 🔥 NUEVO: Verificar si el usuario es administrador
-    const isAdmin = rolNombre === 'admin';
 
     const getMonthNumber = (monthName) => {
         const meses = {
@@ -40,21 +42,14 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
         return meses[monthNumber] || 'Enero';
     };
 
-    // 🔥 NUEVO: Cargar ventas por categoría para un mes/año específico
-    // 🔥 CORREGIDO: Cargar ventas por categoría para un mes/año específico
     const cargarVentasPorCategoria = useCallback(async (mes, anio) => {
         if (!categories?.length) return {};
 
         try {
             const mesNumero = getMonthNumber(mes);
-
-            // Construir fechas de inicio y fin del mes
             const fechaInicio = `${anio}-${String(mesNumero).padStart(2, '0')}-01`;
             const fechaFin = `${anio}-${String(mesNumero + 1).padStart(2, '0')}-01`;
 
-            console.log('🔍 Buscando ventas para:', { mes, anio, fechaInicio, fechaFin });
-
-            // ✅ CORRECCIÓN: Obtener ventas con la relación correcta
             const { data: ventas, error } = await supabase
                 .from('ventas')
                 .select(`
@@ -76,14 +71,8 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                 .lt('fecha_venta', fechaFin)
                 .eq('estado', 'activa');
 
-            if (error) {
-                console.error('Error en consulta Supabase:', error);
-                throw error;
-            }
+            if (error) throw error;
 
-            console.log('📊 Ventas encontradas:', ventas?.length || 0);
-
-            // Inicializar objeto de ventas por categoría
             const ventasMap = {};
             categories.forEach(cat => {
                 ventasMap[cat.id] = {
@@ -93,22 +82,14 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                 };
             });
 
-            // Procesar ventas
             ventas?.forEach(venta => {
-                // Obtener categoria_id de la relación productos -> categorias
                 const categoriaId = venta.productos?.categoria_id;
-
                 if (categoriaId && ventasMap[categoriaId] !== undefined) {
                     ventasMap[categoriaId].totalUnidades += venta.cantidad || 0;
                     ventasMap[categoriaId].totalIngresos += parseFloat(venta.total_precio_venta || 0);
                     ventasMap[categoriaId].cantidadVentas += 1;
-                } else {
-                    // Si no tiene categoría, asignar a "Sin Categoría"
-                    console.log('⚠️ Venta sin categoría:', venta.id, 'categoriaId:', categoriaId);
                 }
             });
-
-            console.log('📊 Ventas por categoría:', ventasMap);
 
             return ventasMap;
 
@@ -117,17 +98,15 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
             return {};
         }
     }, [categories]);
-    // Obtener años disponibles (siempre incluir el actual)
+
     const cargarPeriodosDisponibles = async () => {
         setLoadingPeriods(true);
         try {
-            // Obtener años de metas
             const { data: yearsFromMetas } = await supabase
                 .from('metas_categorias')
                 .select('anio', { distinct: true })
                 .order('anio', { ascending: true });
 
-            // Obtener años de ventas
             const { data: yearsFromVentas } = await supabase
                 .from('ventas')
                 .select('fecha_venta');
@@ -135,10 +114,8 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
             const allYearsSet = new Set();
             const currentYear = new Date().getFullYear();
 
-            // Agregar años de metas
             yearsFromMetas?.forEach(y => allYearsSet.add(y.anio));
 
-            // Agregar años de ventas
             if (yearsFromVentas) {
                 yearsFromVentas.forEach(v => {
                     const year = new Date(v.fecha_venta).getFullYear();
@@ -146,7 +123,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                 });
             }
 
-            // Siempre incluir el año actual
             allYearsSet.add(currentYear);
 
             let years = Array.from(allYearsSet);
@@ -169,21 +145,18 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
         }
     };
 
-    // Cargar meses disponibles
     const cargarMesesDisponibles = async (year) => {
         try {
             const currentYear = new Date().getFullYear();
             const currentMonthNum = new Date().getMonth() + 1;
             const currentMonthName = getMonthName(currentMonthNum);
 
-            // Obtener meses con metas
             const { data: monthsFromMetas } = await supabase
                 .from('metas_categorias')
                 .select('mes', { distinct: true })
                 .eq('anio', year)
                 .order('mes', { ascending: true });
 
-            // Obtener meses con ventas
             const { data: ventasEnAnio } = await supabase
                 .from('ventas')
                 .select('fecha_venta')
@@ -192,12 +165,10 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
 
             const monthsSet = new Set();
 
-            // Agregar meses de metas
             monthsFromMetas?.forEach(m => {
                 monthsSet.add(getMonthName(m.mes));
             });
 
-            // Agregar meses de ventas
             if (ventasEnAnio) {
                 ventasEnAnio.forEach(v => {
                     const monthNum = new Date(v.fecha_venta).getMonth() + 1;
@@ -205,7 +176,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                 });
             }
 
-            // Siempre incluir el mes actual (si es el año actual)
             if (year === currentYear) {
                 monthsSet.add(currentMonthName);
             }
@@ -216,21 +186,18 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                 if (year === currentYear) {
                     months = [currentMonthName];
                 } else {
-                    // Para años sin datos, mostrar todos los meses
                     months = Array.from({ length: 12 }, (_, i) => getMonthName(i + 1));
                 }
             } else {
                 months.sort((a, b) => getMonthNumber(a) - getMonthNumber(b));
             }
 
-            // Limitar a meses <= actual si es el año actual
             if (year === currentYear) {
                 months = months.filter(m => getMonthNumber(m) <= currentMonthNum);
             }
 
             setAvailableMonths(months);
 
-            // Seleccionar mes actual si está disponible
             if (months.includes(currentMonthName)) {
                 setSelectedMonth(currentMonthName);
             } else if (!selectedMonth || !months.includes(selectedMonth)) {
@@ -243,12 +210,12 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
             setAvailableMonths([currentMonthName]);
         }
     };
+
     const recargarSoloVentas = useCallback(async (mes, anio) => {
         const ventasData = await cargarVentasPorCategoria(mes, anio);
         setVentasPorCategoria(ventasData);
     }, [cargarVentasPorCategoria]);
 
-    // Cargar metas y ventas
     const cargarDatos = useCallback(async () => {
         if (!categories?.length || !selectedMonth || !selectedYear) return;
 
@@ -256,7 +223,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
         const mesNumero = getMonthNumber(selectedMonth);
 
         try {
-            // 1. Cargar metas
             const { data: metasData, error: metasError } = await supabase
                 .from('metas_categorias')
                 .select('*')
@@ -275,7 +241,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
 
             setLocalMetas(metasMap);
 
-            // Establecer tipos por categoría
             const types = {};
             categories.forEach(cat => {
                 const defaultType = ['Celulares', 'Ropa', 'Zapatos', 'Accesorios'].includes(cat.name)
@@ -284,7 +249,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
             });
             setLocalTypes(types);
 
-            // 2. Cargar ventas por categoría
             const ventasData = await cargarVentasPorCategoria(selectedMonth, selectedYear);
             setVentasPorCategoria(ventasData);
 
@@ -295,9 +259,8 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
             setLoading(false);
         }
     }, [categories, selectedMonth, selectedYear, cargarVentasPorCategoria]);
-    // Guardar metas
+
     const guardarTodo = async () => {
-        // 🔥 NUEVO: Bloquear si no es admin
         if (!isAdmin) {
             setMessage({ type: 'error', text: '⛔ Solo los administradores pueden modificar metas' });
             return;
@@ -366,6 +329,7 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
             setSaving(false);
         }
     };
+
     const handleMetaChange = (categoriaId, value) => {
         if (!isAdmin) return;
 
@@ -382,15 +346,12 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
         });
     };
 
-    // 🔥 CORREGIDO: solo recarga ventas, no sobreescribe localTypes
     const handleTypeChange = (categoriaId, type) => {
         if (!isAdmin) return;
 
         setLocalTypes(prev => ({ ...prev, [categoriaId]: type }));
-        // Recargar SOLO ventas para actualizar la visualización
         recargarSoloVentas(selectedMonth, selectedYear);
     };
-
 
     const handleYearChange = async (year) => {
         setSelectedYear(parseInt(year));
@@ -401,7 +362,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
         setSelectedMonth(month);
     };
 
-    // Efectos
     useEffect(() => {
         if (isOpen && categories?.length) {
             const mesActual = getMonthName(new Date().getMonth() + 1);
@@ -439,13 +399,11 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                         className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 
                                    bg-white rounded-xl shadow-2xl z-50 w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col"
                     >
-                        {/* Header */}
                         <div className="px-6 py-4 bg-linear-to-r from-blue-500 to-blue-600 text-white shrink-0">
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                     <span className="text-2xl">🎯</span>
                                     <h2 className="text-xl font-bold">Configurar Metas</h2>
-                                    {/* 🔥 NUEVO: Badge de solo lectura */}
                                     {!isAdmin && (
                                         <span className="ml-2 px-2 py-1 bg-white/20 text-xs rounded-full">
                                             👁️ Solo lectura
@@ -460,7 +418,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                             </div>
                         </div>
 
-                        {/* Selectores */}
                         <div className="px-6 py-4 bg-gray-50 border-b text-black shrink-0">
                             {loadingPeriods ? (
                                 <div className="flex justify-center py-2">
@@ -496,7 +453,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                             )}
                         </div>
 
-                        {/* Mensaje */}
                         {message && (
                             <div className={`px-6 py-2 border-b ${message.type === 'success' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
                                 <p className={`text-sm ${message.type === 'success' ? 'text-green-600' : 'text-red-600'}`}>
@@ -505,7 +461,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                             </div>
                         )}
 
-                        {/* Lista de categorías */}
                         <div className="flex-1 overflow-y-auto p-6">
                             {loading ? (
                                 <div className="text-center py-8">
@@ -530,7 +485,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                                                     </div>
                                                     <div className="min-w-0">
                                                         <p className="font-medium text-black truncate">{category.name}</p>
-                                                        {/* 🔥 MOSTRAR VENTAS SEGÚN EL TIPO */}
                                                         <p className="text-[10px] text-green-600">
                                                             {currentType === 'quantity'
                                                                 ? `📦 Ventas: ${ventas.totalUnidades.toLocaleString()} unidades (${ventas.cantidadVentas || 0} ventas)`
@@ -574,7 +528,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                             )}
                         </div>
 
-                        {/* Footer */}
                         <div className="px-6 py-4 bg-gray-50 border-t flex justify-between items-center shrink-0">
                             <div className="flex-1">
                                 {isAdmin ? (
@@ -583,7 +536,7 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                                     </p>
                                 ) : (
                                     <p className="text-xs text-gray-500">
-                                        🔒 Solo los administradores pueden editar las metas
+                                        🔒 Solo los usuarios con permiso de metas pueden editar
                                     </p>
                                 )}
                             </div>
@@ -594,7 +547,6 @@ export default function ModalMeta({ isOpen, onClose, categories, currentMonth, r
                                 >
                                     {isAdmin ? 'Cancelar' : 'Cerrar'}
                                 </button>
-                                {/* 🔥 NUEVO: Solo mostrar botón de guardar si es admin */}
                                 {isAdmin && (
                                     <button
                                         onClick={guardarTodo}

@@ -1,20 +1,21 @@
 // src/app/dashboard/ajustes-usuario/hooks/useEditCurrentUser.js
 import { useState } from 'react';
-import { supabase } from '@/lib/supabase/client';
-import bcrypt from 'bcryptjs';
-import { useMultiLocalStorageListener } from '@/hooks/listener/useLocalStorageListener';
-import { setItem } from '@/lib/storage';
-
-const CLAVE_HASH_PREFIX_KEY = 'auth_clave_hash_prefix';
+import { createClient } from '@/lib/supabase/client';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 
 export function useEditCurrentUser() {
-    const { values, updateValue } = useMultiLocalStorageListener(['currentUser']);
-    const { currentUser } = values;
+    const currentUser = useCurrentUser();
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(false);
 
+    /**
+     * Cambia la contraseña del usuario autenticado usando Supabase Auth.
+     * - Valida que la nueva contraseña cumpla requisitos mínimos.
+     * - Usa `supabase.auth.updateUser({ password })`.
+     * - NO toca `usuarios.clave` (legacy, ya no se usa).
+     */
     const changePassword = async (claveActual, claveNueva) => {
         if (!currentUser?.id) {
             setError('No hay usuario autenticado');
@@ -26,9 +27,9 @@ export function useEditCurrentUser() {
             return { success: false, error: 'Debés completar ambos campos' };
         }
 
-        if (claveNueva.length < 4) {
-            setError('La nueva contraseña debe tener al menos 4 caracteres');
-            return { success: false, error: 'La nueva contraseña debe tener al menos 4 caracteres' };
+        if (claveNueva.length < 6) {
+            setError('La nueva contraseña debe tener al menos 6 caracteres');
+            return { success: false, error: 'La nueva contraseña debe tener al menos 6 caracteres' };
         }
 
         if (claveActual === claveNueva) {
@@ -41,53 +42,25 @@ export function useEditCurrentUser() {
         setSuccess(false);
 
         try {
-            // 1. Traer el hash actual de la BD
-            const { data: usuarioBD, error: fetchError } = await supabase
-                .from('usuarios')
-                .select('clave')
-                .eq('id', currentUser.id)
-                .single();
+            const supabase = createClient()
 
-            if (fetchError) throw fetchError;
+            // 1. Verificar la contraseña actual haciendo un signIn "silencioso"
+            //    (Supabase Auth no tiene "verify password" directo; re-loguear es la forma)
+            const { error: signInError } = await supabase.auth.signInWithPassword({
+                email: currentUser.email,
+                password: claveActual,
+            })
 
-            // 2. Validar contraseña actual
-            const esValida = await bcrypt.compare(claveActual, usuarioBD.clave);
-            if (!esValida) {
+            if (signInError) {
                 setError('La contraseña actual es incorrecta');
                 setLoading(false);
                 return { success: false, error: 'La contraseña actual es incorrecta' };
             }
 
-            // 3. Hashear la nueva
-            const saltRounds = 12;
-            const nuevoHash = await bcrypt.hash(claveNueva, saltRounds);
-            const nuevoPrefijo = nuevoHash.substring(0, 12);
-
-            // ✅ 4. CRÍTICO: escribir storage ANTES del UPDATE en BD
-            //    Así cuando llegue el evento realtime, hashGuardado === hashActual
-            //    y verificarSiCambioClave devolverá false (no logout por race condition).
-            setItem(CLAVE_HASH_PREFIX_KEY, nuevoPrefijo);
-            setItem('auth_user_updated_at', new Date().toISOString());
-
-            // ✅ 5. Marcar flag como defensa en profundidad (por si el realtime llega
-            //    antes del commit). Timeout de 10s y clearTimeout previo para evitar
-            //    que un timeout viejo lo resetee antes de tiempo.
-            if (typeof window !== 'undefined') {
-                window.__skipNextRealtimeLogout = true;
-                clearTimeout(window.__skipRealtimeTimeout);
-                window.__skipRealtimeTimeout = setTimeout(() => {
-                    window.__skipNextRealtimeLogout = false;
-                }, 10000);
-            }
-
-            // 6. Guardar en BD
-            const { error: updateError } = await supabase
-                .from('usuarios')
-                .update({
-                    clave: nuevoHash,
-                    updated_at: new Date().toISOString(),
-                })
-                .eq('id', currentUser.id);
+            // 2. Actualizar la contraseña
+            const { error: updateError } = await supabase.auth.updateUser({
+                password: claveNueva,
+            })
 
             if (updateError) throw updateError;
 
@@ -97,9 +70,6 @@ export function useEditCurrentUser() {
 
         } catch (err) {
             console.error('Error al cambiar contraseña:', err);
-            // ⚠️ NO reseteamos el flag aquí: el UPDATE pudo haber commiteado
-            //    aunque la promesa rechace (network timeout). Dejamos que el
-            //    timeout de 10s lo limpie solo.
             const msg = err.message || 'Error al cambiar la contraseña';
             setError(msg);
             setLoading(false);
@@ -107,6 +77,12 @@ export function useEditCurrentUser() {
         }
     };
 
+    /**
+     * Actualiza el perfil del usuario (nombre, caja).
+     * - Actualiza `usuarios` (la tabla de negocio).
+     * - NO escribe en localStorage: el AuthContext escucha realtime
+     *   sobre `usuarios` y refresca el `user` automáticamente.
+     */
     const updateProfile = async (userData) => {
         if (!currentUser?.id) {
             setError('No hay usuario autenticado');
@@ -118,19 +94,11 @@ export function useEditCurrentUser() {
         setSuccess(false);
 
         try {
-            const updates = { updated_at: new Date().toISOString() };
+            const supabase = createClient()
 
+            const updates = { updated_at: new Date().toISOString() };
             if (userData.nombre !== undefined) updates.nombre = userData.nombre;
             if (userData.caja !== undefined) updates.caja = userData.caja;
-
-            // ✅ Marcar flag para que Realtime omita el logout propio
-            if (typeof window !== 'undefined') {
-                window.__skipNextRealtimeLogout = true;
-                clearTimeout(window.__skipRealtimeTimeout);
-                window.__skipRealtimeTimeout = setTimeout(() => {
-                    window.__skipNextRealtimeLogout = false;
-                }, 10000);
-            }
 
             const { data, error: updateError } = await supabase
                 .from('usuarios')
@@ -146,18 +114,14 @@ export function useEditCurrentUser() {
 
             if (updateError) throw updateError;
 
-            const updatedUser = { ...currentUser, ...data, roles: data.roles };
-            updateValue('currentUser', updatedUser);
-
+            // El AuthContext (realtime sobre `usuarios`) va a detectar el cambio
+            // y actualizar el `user` en el contexto automáticamente.
             setSuccess(true);
-            setItem('auth_user_updated_at', new Date().toISOString());
             setLoading(false);
             return { success: true };
 
         } catch (err) {
             console.error('Error al actualizar perfil:', err);
-            // ⚠️ Mismo criterio que en changePassword: no reseteamos el flag
-            //    porque el UPDATE pudo haber commiteado parcialmente.
             const msg = err.message || 'Error al actualizar el perfil';
             setError(msg);
             setLoading(false);

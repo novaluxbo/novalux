@@ -2,8 +2,10 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { supabase } from '@/lib/supabase/client';
+import { createClient } from '@/lib/supabase/client';
 import toast from 'react-hot-toast';
+
+const supabase = createClient()
 
 export function useEditarCliente() {
     const [actualizando, setActualizando] = useState(false);

@@ -1,0 +1,94 @@
+// src/app/dashboard/inventarios/page.jsx
+'use client';
+
+import { useState, useMemo } from 'react';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useSucursal } from '@/contexts/SucursalContext';
+import { usePermisos } from '@/hooks/usePermisos';
+import { Loader2, FileWarning } from 'lucide-react';
+import toast from 'react-hot-toast';
+import Header from './components/Header';
+import TablaInventario from './components/TablaInventario';
+import ModalBackup from './components/ModalBackup';
+import { useInventarios } from './hooks/useInventarios';
+
+export default function InventariosPage() {
+    const currentUser = useCurrentUser();
+    const { sucursalSeleccionada, loading: sucursalLoading } = useSucursal();
+    const { puede, loading: permisosLoading } = usePermisos();
+
+    const [mesSeleccionado, setMesSeleccionado] = useState(() => {
+        const ahora = new Date();
+        return new Date(ahora.getFullYear(), ahora.getMonth(), 1); // mes actual
+    });
+    const [modalBackup, setModalBackup] = useState(false);
+
+    const puedeLeer = puede('inventarios.leer');
+    const puedeBackup = puede('inventarios.cerrar');
+
+    const anio = mesSeleccionado.getFullYear();
+    const mes = mesSeleccionado.getMonth() + 1;
+
+    const {
+        productos,
+        fechas,
+        loading,
+        cerrando,
+        hacerBackup,
+        recargar,
+        actualizarObservacion,
+    } = useInventarios({
+        anio, mes,
+        sucursalId: sucursalSeleccionada?.id,
+        usuarioId: currentUser?.id,
+        puedeCerrar: puedeBackup,
+    });
+
+    const handleBackup = async () => {
+        const res = await hacerBackup({ anio, mes });
+        if (res?.success) {
+            setModalBackup(false);
+        } else if (res?.error) {
+            toast.error(res.error);
+        }
+    };
+
+    if (permisosLoading || sucursalLoading) {
+        return <div className="min-h-[60vh] flex items-center justify-center"><Loader2 className="w-8 h-8 text-emerald-600 animate-spin" /></div>;
+    }
+    if (!puedeLeer) return <div className="p-8 text-center text-red-600">No tenés permiso.</div>;
+    if (!sucursalSeleccionada) return <div className="p-8 text-center text-amber-700">Seleccioná una sucursal.</div>;
+
+    return (
+        <div className="p-4 space-y-3">
+            <Header
+                mesSeleccionado={mesSeleccionado}
+                setMesSeleccionado={setMesSeleccionado}
+                sucursal={sucursalSeleccionada}
+                onAbrirBackup={() => setModalBackup(true)}
+                onRecargar={recargar}
+                loading={loading}
+                puedeBackup={puedeBackup}
+                tieneBackup={productos.some(p => p.tiene_backup)}
+            />
+
+            <TablaInventario
+                productos={productos}
+                fechas={fechas}
+                loading={loading}
+                puedeCerrar={puedeBackup}
+                onObservacionChange={actualizarObservacion}
+            />
+
+            <ModalBackup
+                abierto={modalBackup}
+                onCerrar={() => setModalBackup(false)}
+                onConfirmar={handleBackup}
+                cerrando={cerrando}
+                anio={anio}
+                mes={mes}
+                sucursal={sucursalSeleccionada}
+            />
+        </div>
+    );
+}

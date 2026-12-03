@@ -1,4 +1,4 @@
-// app/dashboard/layout.jsx
+// src/app/dashboard/layout.jsx
 "use client"
 
 import { useAuth } from '@/contexts/AuthContext'
