@@ -2,10 +2,7 @@
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
-/**
- * Escapa caracteres especiales de ILIKE (% y _) para que el usuario
- * no pueda hacer wildcards accidentales.
- */
+// Escapa los comodines de ILIKE (% y _)
 const escaparILike = (str) => str.replace(/[%_]/g, '\\$&')
 
 export const useLogin = () => {
@@ -22,76 +19,31 @@ export const useLogin = () => {
             }
 
             const supabase = createClient()
-            const nombreLimpio = nombre.trim()
-            const nombreEscapado = escaparILike(nombreLimpio)
 
-            // 1. Buscar email por nombre de usuario (ILIKE, case-insensitive)
-            const { data: usuariosData, error: userError } = await supabase
+            // PENDIENTE (seguridad): esta consulta se hace sin sesión
+            const { data: usuarios, error: userError } = await supabase
                 .from('usuarios')
-                .select('id, email, auth_id')
-                .ilike('nombre', nombreEscapado)
+                .select('nombre, email')
+                .ilike('nombre', escaparILike(nombre.trim()))
                 .eq('activo', true)
 
-            if (userError) {
-                console.error('Error buscando usuario:', userError)
-                throw new Error('Error al buscar usuario')
-            }
+            if (userError) throw new Error('Error al buscar usuario')
+            if (!usuarios?.length) throw new Error('Usuario o contraseña incorrectos')
 
-            if (!usuariosData || usuariosData.length === 0) {
-                throw new Error('Usuario no encontrado o inactivo')
-            }
-
-            // Puede haber homónimos: probar login con cada email
-            let authData = null
-            let authError = null
-            let usuarioEncontrado = null
-
-            for (const u of usuariosData) {
+            // Puede haber homónimos: probar con cada email
+            for (const u of usuarios) {
                 if (!u.email) continue
-
-                const { data, error: err } = await supabase.auth.signInWithPassword({
+                const { error: authError } = await supabase.auth.signInWithPassword({
                     email: u.email,
                     password,
                 })
-
-                if (!err) {
-                    authData = data
-                    usuarioEncontrado = u
-                    break
-                }
-                authError = err
+                // El perfil completo lo carga AuthContext (una sola vez)
+                if (!authError) return u
             }
 
-            if (!authData || !usuarioEncontrado) {
-                throw new Error(
-                    authError?.message?.includes('Invalid login')
-                        ? 'Contraseña incorrecta'
-                        : 'Credenciales inválidas'
-                )
-            }
-
-            // 2. Cargar usuario completo desde `usuarios` (con roles y sucursales)
-            const { data: fullUser, error: fullError } = await supabase
-                .from('usuarios')
-                .select(`
-                    *,
-                    roles:rol_id (*),
-                    sucursales:sucursal_id (*)
-                `)
-                .eq('id', usuarioEncontrado.id)
-                .single()
-
-            if (fullError || !fullUser) {
-                throw new Error('Error cargando datos del usuario')
-            }
-
-            // 3. Remover `clave` (legacy, ya no se usa)
-            const { clave, ...userWithoutPassword } = fullUser
-            return userWithoutPassword
-
+            throw new Error('Usuario o contraseña incorrectos')
         } catch (err) {
-            const errorMessage = err.message || 'Error al iniciar sesión'
-            setError(errorMessage)
+            setError(err.message || 'Error al iniciar sesión')
             return null
         } finally {
             setLoading(false)

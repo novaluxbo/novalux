@@ -54,10 +54,10 @@ export const useMetas = (categorias, mesNombre, anio = null) => {
 
     // ── Cargar metas del mes ──
     const cargarMetas = useCallback(async (mes, ano) => {
-        if (!categorias?.length || !mes) return {};
+        if (!categoriasKey || !mes) return {};
 
         try {
-            const ids = categorias.map(c => c.id).filter(Boolean);
+            const ids = categoriasKey.split(',').map(Number).filter(Boolean);
             if (!ids.length) return {};
 
             const { data, error: supabaseError } = await supabase
@@ -84,7 +84,7 @@ export const useMetas = (categorias, mesNombre, anio = null) => {
             setError(err.message);
             return {};
         }
-    }, [categorias]);
+    }, [categoriasKey]);
 
     // ── Guardar / actualizar meta (defensivo sin unique index) ──
     const guardarMeta = useCallback(async (categoriaId, tipoMeta, valorMeta) => {

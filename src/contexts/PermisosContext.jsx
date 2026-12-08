@@ -1,33 +1,21 @@
-// src/contexts/PermisosContext.jsx
 "use client"
 
-import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 
 const PermisosContext = createContext(undefined)
+const SIN_PERMISOS = []
 
 export function PermisosProvider({ children }) {
-    const { user } = useAuth()
-    const [permisos, setPermisos] = useState([])
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState(null)
-
-    // 👇 Ref para trackear el último userId con el que se cargaron permisos
-    const ultimoUserIdRef = useRef(null)
+    const { user, loading: authLoading } = useAuth()
     const userId = user?.id
 
-    useEffect(() => {
-        // Si no hay user, limpiar
-        if (!userId) {
-            setPermisos([])
-            setLoading(false)
-            ultimoUserIdRef.current = null
-            return
-        }
+    // Guardamos de qué usuario son los permisos
+    const [estado, setEstado] = useState({ userId: null, permisos: SIN_PERMISOS, error: null })
 
-        // 👇 Si ya cargamos permisos para este mismo userId, no re-fetchear
-        //    (evita el /api/auth/me en cada re-validación de sesión o foco)
-        if (ultimoUserIdRef.current === userId && permisos.length > 0) {
+    useEffect(() => {
+        if (!userId) {
+            setEstado({ userId: null, permisos: SIN_PERMISOS, error: null })
             return
         }
 
@@ -35,70 +23,44 @@ export function PermisosProvider({ children }) {
 
         const cargar = async () => {
             try {
-                setLoading(true)
                 const res = await fetch('/api/auth/me', { cache: 'no-store' })
-                if (!res.ok) {
-                    if (res.status === 401) {
-                        if (!cancelado) {
-                            setPermisos([])
-                            setLoading(false)
-                            ultimoUserIdRef.current = null
-                        }
-                        return
-                    }
-                    throw new Error(`Error ${res.status}`)
-                }
-                const data = await res.json()
+                if (!res.ok && res.status !== 401) throw new Error(`Error ${res.status}`)
+                const data = res.ok ? await res.json() : {}
                 if (!cancelado) {
-                    setPermisos(data.permisos || [])
-                    setError(null)
-                    setLoading(false)
-                    ultimoUserIdRef.current = userId
+                    setEstado({ userId, permisos: data.permisos || SIN_PERMISOS, error: null })
                 }
             } catch (err) {
-                if (!cancelado) {
-                    console.error('Error cargando permisos:', err)
-                    setError(err.message)
-                    setLoading(false)
-                }
+                console.error('Error cargando permisos:', err)
+                if (!cancelado) setEstado({ userId, permisos: SIN_PERMISOS, error: err.message })
             }
         }
 
         cargar()
-
         return () => { cancelado = true }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [userId])  // 👈 SOLO userId, sin authLoading
+    }, [userId])
 
-    const puede = useCallback(
-        (codigo) => permisos.includes(codigo),
-        [permisos]
-    )
+    const vigente = !!userId && estado.userId === userId
+    const permisos = vigente ? estado.permisos : SIN_PERMISOS
+    const error = vigente ? estado.error : null
+    // Sigue "cargando" hasta tener los permisos de este usuario (evita parpadeo del menú)
+    const loading = authLoading || (!!userId && !vigente)
 
+    const puede = useCallback((codigo) => permisos.includes(codigo), [permisos])
     const puedeAlguno = useCallback(
-        (codigos) => codigos.some(c => permisos.includes(c)),
+        (codigos) => codigos.some((c) => permisos.includes(c)),
         [permisos]
     )
 
-    const value = useMemo(() => ({
-        permisos,
-        puede,
-        puedeAlguno,
-        loading,
-        error,
-    }), [permisos, puede, puedeAlguno, loading, error])
-
-    return (
-        <PermisosContext.Provider value={value}>
-            {children}
-        </PermisosContext.Provider>
+    const value = useMemo(
+        () => ({ permisos, puede, puedeAlguno, loading, error }),
+        [permisos, puede, puedeAlguno, loading, error]
     )
+
+    return <PermisosContext.Provider value={value}>{children}</PermisosContext.Provider>
 }
 
 export const usePermisos = () => {
     const ctx = useContext(PermisosContext)
-    if (ctx === undefined) {
-        throw new Error('usePermisos must be used within PermisosProvider')
-    }
+    if (ctx === undefined) throw new Error('usePermisos must be used within PermisosProvider')
     return ctx
 }

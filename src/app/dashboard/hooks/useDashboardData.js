@@ -1,7 +1,8 @@
 // src/app/dashboard/hooks/useDashboardData.js
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { getItem } from '@/lib/storage';
+import { useAuth } from '@/contexts/AuthContext';
+import { useSucursal } from '@/contexts/SucursalContext';
 import { getBoliviaYearRangeUTC } from '@/utils/dateUtils';
 
 const supabase = createClient()
@@ -30,30 +31,17 @@ export const useDashboardData = () => {
     const [dashboardData, setDashboardData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [currentUser, setCurrentUser] = useState(null);
-    const [currentSucursal, setCurrentSucursal] = useState(null);
+    const { user: currentUser } = useAuth();
+    const { sucursalSeleccionada: currentSucursal, loading: loadingSucursal } = useSucursal();
+    const sucursalId = currentSucursal?.id ?? null;
+    // Solo importa mientras no hay sucursal elegida
+    const esperandoSucursal = !sucursalId && loadingSucursal;
     const [rawVentas, setRawVentas] = useState([]);
     const [rawProductos, setRawProductos] = useState([]);
     const [lastUpdated, setLastUpdated] = useState(null);
 
     const isMounted = useRef(true);
-    const loadingRef = useRef(false);
     const abortRef = useRef(null);
-    const debounceRef = useRef(null);
-
-    const getLocalStorageData = useCallback(() => {
-        try {
-            const user = getItem('currentUser');
-            const sucursal = getItem('sucursalSeleccionada');
-            const sucursalValida = sucursal && sucursal.id ? sucursal : null;
-            setCurrentUser(user);
-            setCurrentSucursal(sucursalValida);
-            return { user, sucursal: sucursalValida };
-        } catch (err) {
-            console.error('Error leyendo storage:', err);
-            return { user: null, sucursal: null };
-        }
-    }, []);
 
     const obtenerVentas = useCallback(async (sucursalId, signal) => {
         if (!sucursalId) return [];
@@ -471,42 +459,27 @@ export const useDashboardData = () => {
 
     // ── Carga principal ──
     const cargarDatos = useCallback(async () => {
-        if (loadingRef.current) return;
-        loadingRef.current = true;
-
+        // Una carga nueva cancela la anterior (ej. al cambiar rápido de sucursal)
         abortRef.current?.abort();
         const controller = new AbortController();
         abortRef.current = controller;
 
         try {
-            const { sucursal } = getLocalStorageData();
-
-            if (!sucursal) {
-                if (isMounted.current) {
-                    setDashboardData(null);
-                    setRawVentas([]);
-                    setRawProductos([]);
-                    setLoading(false);
-                }
+            if (!sucursalId) {
+                setDashboardData(null);
+                setRawVentas([]);
+                setRawProductos([]);
+                setLoading(esperandoSucursal);
                 return;
             }
 
-            if (isMounted.current) {
-                setLoading(true);
-                setError(null);
-            }
-
-            // const [ventas, productos] = await fetchWithRetry(() =>
-            //     Promise.all([
-            //         obtenerVentas(sucursal.id, controller.signal),
-            //         obtenerProductos(sucursal.id, controller.signal),
-            //     ])
-            // );
+            setLoading(true);
+            setError(null);
 
             let [ventas, productos] = await fetchWithRetry(() =>
                 Promise.all([
-                    obtenerVentas(sucursal.id, controller.signal),
-                    obtenerProductos(sucursal.id, controller.signal),
+                    obtenerVentas(sucursalId, controller.signal),
+                    obtenerProductos(sucursalId, controller.signal),
                 ])
             );
 
@@ -551,37 +524,27 @@ export const useDashboardData = () => {
             });
             setLastUpdated(new Date());
         } catch (err) {
-            if (err?.name === 'AbortError') return;
+            if (err?.name === 'AbortError' || controller.signal.aborted) return;
             console.error('Error cargando datos:', err);
             if (isMounted.current) setError(err.message);
         } finally {
-            if (isMounted.current) setLoading(false);
-            loadingRef.current = false;
+            // Solo la carga vigente puede apagar el indicador
+            const vigente = abortRef.current === controller;
+            if (isMounted.current && vigente && sucursalId) setLoading(false);
         }
-    }, [getLocalStorageData, obtenerVentas, obtenerProductos,
+    }, [sucursalId, esperandoSucursal, obtenerVentas, obtenerProductos,
         calcularVentasPorCategoria, calcularVentasMensuales,
-        calcularTopProductosPorMes, getCurrentMonth]);
+        calcularTopProductosPorMes, getCurrentMonth, obtenerCategoriasMaestro]);
 
-    // ── Efecto: carga + listeners con debounce ──
+    // ── Efecto: carga al cambiar de sucursal y refresco cada 5 minutos ──
     useEffect(() => {
         isMounted.current = true;
         cargarDatos();
-
-        const handleChange = () => {
-            if (debounceRef.current) clearTimeout(debounceRef.current);
-            debounceRef.current = setTimeout(() => cargarDatos(), 300);
-        };
-
-        window.addEventListener('storage', handleChange);
-        window.addEventListener('jc:storage', handleChange);
         const interval = setInterval(cargarDatos, 5 * 60 * 1000);
 
         return () => {
             isMounted.current = false;
             abortRef.current?.abort();
-            if (debounceRef.current) clearTimeout(debounceRef.current);
-            window.removeEventListener('storage', handleChange);
-            window.removeEventListener('jc:storage', handleChange);
             clearInterval(interval);
         };
     }, [cargarDatos]);

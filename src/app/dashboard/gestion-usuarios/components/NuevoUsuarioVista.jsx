@@ -1,8 +1,10 @@
 // src/app/dashboard/gestion-usuarios/components/NuevoUsuarioVista.jsx
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
-import { createClient } from '@/lib/supabase/client';
+import { useState, useMemo } from 'react';
+import { useRoles } from '@/hooks/data/useRoles';
+import { useSucursal } from '@/contexts/SucursalContext';
+import { CLAVE_MIN } from '@/lib/usuariosApi';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     XMarkIcon,
@@ -16,43 +18,23 @@ import {
     UserPlusIcon
 } from '@heroicons/react/24/outline';
 
-const supabase = createClient()
-
 export default function NuevoUsuarioVista({ onCancelar, onUsuarioCreado, crearUsuario }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
-    const [roles, setRoles] = useState([]);
-    const [sucursales, setSucursales] = useState([]);
+    const { roles, error: rolesError } = useRoles();
+    const { sucursales: todasSucursales } = useSucursal();
+    const sucursales = useMemo(() => todasSucursales.filter((s) => s.activo), [todasSucursales]);
 
     const [formData, setFormData] = useState({
         nombre: '',
+        email: '',
         clave: '',
         confirmarClave: '',
         rol_id: '',
         sucursal_id: '',
         activo: true
     });
-
-    useEffect(() => {
-        const cargarDatos = async () => {
-            try {
-                const { data: rolesData, error: rolesError } = await supabase
-                    .from('roles').select('id, nombre').order('nombre');
-                if (rolesError) throw rolesError;
-                setRoles(rolesData || []);
-
-                const { data: sucursalesData, error: sucursalesError } = await supabase
-                    .from('sucursales').select('id, nombre').order('nombre');
-                if (sucursalesError) throw sucursalesError;
-                setSucursales(sucursalesData || []);
-            } catch (err) {
-                console.error('Error cargando datos:', err);
-                setError('Error al cargar datos necesarios');
-            }
-        };
-        cargarDatos();
-    }, []);
 
     // ✅ Helper: nombre del rol seleccionado (normalizado a minúsculas)
     const nombreRolSeleccionado = useMemo(() => {
@@ -81,8 +63,8 @@ export default function NuevoUsuarioVista({ onCancelar, onUsuarioCreado, crearUs
             setLoading(false);
             return;
         }
-        if (formData.clave.length < 4) {
-            setError('La contraseña debe tener al menos 4 caracteres');
+        if (formData.clave.length < CLAVE_MIN) {
+            setError(`La contraseña debe tener al menos ${CLAVE_MIN} caracteres`);
             setLoading(false);
             return;
         }
@@ -91,28 +73,29 @@ export default function NuevoUsuarioVista({ onCancelar, onUsuarioCreado, crearUs
             setLoading(false);
             return;
         }
+        if (!esAdmin && !formData.sucursal_id) {
+            setError('Debe seleccionar una sucursal');
+            setLoading(false);
+            return;
+        }
 
         try {
+            // Las fechas y el acceso (Supabase Auth) los resuelve el servidor
             const usuarioData = {
                 nombre: formData.nombre.trim(),
+                email: formData.email.trim() || null,
                 clave: formData.clave,
                 rol_id: parseInt(formData.rol_id),
                 activo: formData.activo,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString()
+                sucursal_id: esAdmin ? null : parseInt(formData.sucursal_id),
             };
-
-            // ✅ Solo admin no lleva sucursal; cualquier otro rol sí
-            if (!esAdmin && formData.sucursal_id) {
-                usuarioData.sucursal_id = parseInt(formData.sucursal_id);
-            }
 
             const result = await crearUsuario(usuarioData);
 
             if (result.success) {
                 setSuccess('Usuario creado exitosamente');
                 setFormData({
-                    nombre: '', clave: '', confirmarClave: '',
+                    nombre: '', email: '', clave: '', confirmarClave: '',
                     rol_id: '', sucursal_id: '', activo: true
                 });
                 setTimeout(() => onUsuarioCreado(), 1500);
@@ -203,7 +186,7 @@ export default function NuevoUsuarioVista({ onCancelar, onUsuarioCreado, crearUs
 
                     {/* Alertas */}
                     <AnimatePresence>
-                        {error && (
+                        {(error || rolesError) && (
                             <motion.div
                                 initial={{ opacity: 0, y: -20 }}
                                 animate={{ opacity: 1, y: 0 }}
@@ -213,7 +196,7 @@ export default function NuevoUsuarioVista({ onCancelar, onUsuarioCreado, crearUs
                                 <div className="p-4 bg-gradient-to-r from-red-50 to-red-100 border border-red-200 rounded-xl shadow-sm">
                                     <div className="flex items-center">
                                         <ExclamationTriangleIcon className="h-5 w-5 text-red-500 mr-2" />
-                                        <p className="text-red-700 text-sm font-medium">{error}</p>
+                                        <p className="text-red-700 text-sm font-medium">{error || rolesError}</p>
                                     </div>
                                 </div>
                             </motion.div>
@@ -268,6 +251,22 @@ export default function NuevoUsuarioVista({ onCancelar, onUsuarioCreado, crearUs
                                         />
                                     </div>
 
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                                            <UserCircleIcon className="h-4 w-4 mr-2 text-emerald-500" />
+                                            Correo (opcional)
+                                        </label>
+                                        <input
+                                            type="email"
+                                            name="email"
+                                            value={formData.email}
+                                            onChange={handleChange}
+                                            autoComplete="off"
+                                            className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500"
+                                            placeholder="Si lo deja vacío se genera uno interno"
+                                        />
+                                    </div>
+
                                     <div className="space-y-4">
                                         <motion.div variants={itemVariants} className="space-y-2">
                                             <label className="block text-sm font-semibold text-gray-700 mb-2 flex items-center">
@@ -283,7 +282,7 @@ export default function NuevoUsuarioVista({ onCancelar, onUsuarioCreado, crearUs
                                                 onChange={handleChange}
                                                 required
                                                 className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500"
-                                                placeholder="Mínimo 4 caracteres"
+                                                placeholder={`Mínimo ${CLAVE_MIN} caracteres`}
                                             />
                                         </motion.div>
                                         <motion.div variants={itemVariants} className="space-y-2">
@@ -338,7 +337,7 @@ export default function NuevoUsuarioVista({ onCancelar, onUsuarioCreado, crearUs
                                         >
                                             <label className="block text-sm font-semibold text-gray-700 mb-3 flex items-center">
                                                 <BuildingOfficeIcon className="h-4 w-4 mr-2 text-emerald-500" />
-                                                Sucursal
+                                                Sucursal *
                                             </label>
                                             <select
                                                 name="sucursal_id"

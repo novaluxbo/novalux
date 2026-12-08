@@ -65,18 +65,4 @@ export function listKeys() {
         .filter(key => key.startsWith(APP_PREFIX))
         .map(key => key.slice(APP_PREFIX.length));
 }
-
-/**
- * Valida que un currentUser tenga la forma mínima esperada.
- * Si no, devuelve null (forzando re-login).
- */
-export function validarCurrentUser(user) {
-    if (!user || typeof user !== 'object') return null;
-    if (!user.id) return null;
-    if (!user.nombre) return null;
-    if (!user.roles || typeof user.roles !== 'object') return null;
-    if (!user.roles.nombre) return null;
-    return user;
-}
-
 export const APP_STORAGE_PREFIX = APP_PREFIX;

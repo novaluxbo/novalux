@@ -11,7 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 
 export default function LoginForm() {
     const router = useRouter();
-    const { isAuthenticated, loading: authLoading, login: authLogin } = useAuth();
+    const { isAuthenticated, loading: authLoading } = useAuth();
     const { login: hookLogin, loading: loginLoading, error, clearError } = useLogin();
 
     const [nombre, setNombre] = useState("");
@@ -37,12 +37,8 @@ export default function LoginForm() {
     }, [securityMessages.length]);
 
     useEffect(() => {
-        if (error) clearError();
-    }, [nombre, password, error, clearError]);
-
-    useEffect(() => {
         if (!authLoading && isAuthenticated()) {
-            router.push('/dashboard/');
+            router.replace('/dashboard');
         }
     }, [authLoading, isAuthenticated, router]);
 
@@ -54,18 +50,10 @@ export default function LoginForm() {
             return;
         }
 
-        const userData = await hookLogin(nombre, password);
-
-        if (userData) {
-            authLogin(userData);
-            await new Promise((resolve) => setTimeout(resolve, 100));
-            toast.success(`¡Bienvenid@ ${userData.nombre}! 🎉`);
-            setNombre("");
-            setPassword("");
-            window.location.href = '/dashboard/';
-        } else {
-            toast.error(error || "Credenciales incorrectas");
-        }
+        // AuthContext detecta el inicio de sesión y el useEffect de arriba redirige.
+        // Los errores se muestran en el recuadro bajo el formulario.
+        const usuario = await hookLogin(nombre, password);
+        if (usuario) toast.success(`¡Bienvenid@ ${usuario.nombre}! 🎉`);
     };
 
     // 🖼️ Las 6 imágenes de bienestar
@@ -176,7 +164,7 @@ export default function LoginForm() {
                                         type="text"
                                         placeholder="Ingresa tu nombre de usuario"
                                         value={nombre}
-                                        onChange={(e) => setNombre(e.target.value)}
+                                        onChange={(e) => { setNombre(e.target.value); if (error) clearError(); }}
                                         className="w-full px-4 py-3 pl-11 text-emerald-950 border border-emerald-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all bg-emerald-50"
                                         disabled={loginLoading}
                                         autoComplete="off"
@@ -203,7 +191,7 @@ export default function LoginForm() {
                                         type="password"
                                         placeholder="Ingresa tu contraseña"
                                         value={password}
-                                        onChange={(e) => setPassword(e.target.value)}
+                                        onChange={(e) => { setPassword(e.target.value); if (error) clearError(); }}
                                         className="w-full px-4 py-3 pl-11 text-emerald-950 border border-emerald-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all bg-emerald-50"
                                         disabled={loginLoading}
                                         autoComplete="new-password"

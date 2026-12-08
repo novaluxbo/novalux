@@ -1,207 +1,111 @@
-// hooks/useUsuarios.js
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { createClient } from '@/lib/supabase/client';
-import bcrypt from 'bcryptjs';
+// src/hooks/data/useUsuarios.js
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { createClient } from '@/lib/supabase/client'
+import { USUARIOS_SELECT, escaparILike } from '@/lib/usuariosApi'
 
 const supabase = createClient()
 
-const USUARIOS_SELECT = `
-  *,
-  roles:rol_id(nombre, descripcion),
-  sucursales:sucursal_id(nombre)
-`;
+const ordenar = (lista) =>
+    [...lista].sort((a, b) =>
+        (a.rol_id ?? 0) - (b.rol_id ?? 0) ||
+        String(b.created_at).localeCompare(String(a.created_at))
+    )
+
+// Crear/editar pasa por el servidor: solo allí se puede administrar Supabase Auth
+async function llamarApi(url, method, body) {
+    try {
+        const res = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        })
+        const json = await res.json().catch(() => ({}))
+        if (!res.ok) return { success: false, error: json.error || `Error ${res.status}` }
+        return { success: true, data: json.usuario }
+    } catch (err) {
+        return { success: false, error: err.message || 'Error de conexión' }
+    }
+}
 
 export const useUsuarios = (sucursalId = null) => {
-    const [usuarios, setUsuarios] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
+    const [usuarios, setUsuarios] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState(null)
 
-    // Ref para evitar setState después de desmontar
-    const mountedRef = useRef(true);
+    const mountedRef = useRef(true)
+    const cargadoRef = useRef(false)   // ya hubo una carga exitosa
+    const peticionRef = useRef(0)      // descarta respuestas viejas
+
     useEffect(() => {
-        mountedRef.current = true;
-        return () => { mountedRef.current = false; };
-    }, []);
+        mountedRef.current = true
+        return () => { mountedRef.current = false }
+    }, [])
 
     const fetchUsuarios = useCallback(async (filtros = {}) => {
-        if (mountedRef.current) {
-            setLoading(true);
-            setError(null);
-        }
+        const numero = ++peticionRef.current
+        // Solo la primera carga muestra "cargando": las siguientes no hacen parpadear la tabla
+        if (mountedRef.current && !cargadoRef.current) setLoading(true)
 
         try {
-            let query = supabase
-                .from('usuarios')
-                .select(USUARIOS_SELECT);
+            let query = supabase.from('usuarios').select(USUARIOS_SELECT)
 
-            // Filtrar por sucursal SOLO si se indica explícitamente
-            if (filtros.sucursalId) {
-                query = query.eq('sucursal_id', filtros.sucursalId);
-            } else if (sucursalId && !filtros.todasSucursales) {
-                query = query.eq('sucursal_id', sucursalId);
-            }
+            if (filtros.sucursalId) query = query.eq('sucursal_id', filtros.sucursalId)
+            else if (sucursalId && !filtros.todasSucursales) query = query.eq('sucursal_id', sucursalId)
 
-            if (filtros.activo !== undefined) {
-                query = query.eq('activo', filtros.activo);
-            }
-            if (filtros.rol_id) {
-                query = query.eq('rol_id', filtros.rol_id);
-            }
-            if (filtros.search) {
-                query = query.or(`nombre.ilike.%${filtros.search}%`);
-            }
+            if (filtros.activo !== undefined) query = query.eq('activo', filtros.activo)
+            if (filtros.rol_id) query = query.eq('rol_id', filtros.rol_id)
+            if (filtros.search) query = query.ilike('nombre', `%${escaparILike(filtros.search)}%`)
 
-            query = query.order('rol_id', { ascending: true });
-            query = query.order('created_at', { ascending: false });
+            query = query.order('rol_id', { ascending: true }).order('created_at', { ascending: false })
 
-            const { data, error } = await query;
-            if (error) throw error;
+            const { data, error: err } = await query
+            if (err) throw err
 
-            if (mountedRef.current) {
-                setUsuarios(data || []);
+            if (mountedRef.current && numero === peticionRef.current) {
+                cargadoRef.current = true
+                setError(null)
+                setUsuarios(data || [])
             }
-            return { success: true, data: data || [] };
+            return { success: true, data: data || [] }
         } catch (err) {
-            console.error('useUsuarios fetchUsuarios error:', err);
-            if (mountedRef.current) {
-                setError(err.message);
-                // ⚠️ No vaciamos usuarios si ya había datos: evita el "salto"
-                setUsuarios(prev => (prev.length === 0 ? [] : prev));
-            }
-            return { success: false, error: err.message };
+            console.error('useUsuarios fetchUsuarios error:', err)
+            if (mountedRef.current && numero === peticionRef.current) setError(err.message)
+            return { success: false, error: err.message }
         } finally {
-            if (mountedRef.current) setLoading(false);
+            if (mountedRef.current && numero === peticionRef.current) setLoading(false)
         }
-    }, [sucursalId]);
+    }, [sucursalId])
 
-    const ejecutarOperacion = async (operacion) => {
-        try {
-            const { data, error } = await operacion;
-            if (error) throw error;
-            return { success: true, data };
-        } catch (err) {
-            setError(err.message);
-            return { success: false, error: err.message };
-        }
-    };
+    const crearUsuario = useCallback(async (datos) => {
+        const result = await llamarApi('/api/usuarios', 'POST', datos)
+        if (result.success) setUsuarios((prev) => ordenar([result.data, ...prev]))
+        return result
+    }, [])
 
-    const crearUsuario = async (usuarioData) => {
-        try {
-            const saltRounds = 12;
-            const claveHash = await bcrypt.hash(usuarioData.clave, saltRounds);
-
-            const datosCompletos = {
-                ...usuarioData,
-                clave: claveHash,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-            };
-
-            const result = await ejecutarOperacion(
-                supabase
-                    .from('usuarios')
-                    .insert([datosCompletos])
-                    .select(USUARIOS_SELECT)
-                    .single()
-            );
-
-            if (result.success) {
-                setUsuarios(prev => [result.data, ...prev]);
-            }
-            return result;
-        } catch (err) {
-            setError(err.message);
-            return { success: false, error: err.message };
-        }
-    };
-
-    const actualizarUsuario = async (id, updates) => {
-        try {
-            const datosActualizados = {
-                ...updates,
-                updated_at: new Date().toISOString(),
-            };
-
-            if (updates.clave && updates.clave !== '') {
-                const saltRounds = 12;
-                datosActualizados.clave = await bcrypt.hash(updates.clave, saltRounds);
-            } else {
-                delete datosActualizados.clave;
-            }
-
-            const result = await ejecutarOperacion(
-                supabase
-                    .from('usuarios')
-                    .update(datosActualizados)
-                    .eq('id', id)
-                    .select(USUARIOS_SELECT)
-                    .single()
-            );
-
-            if (result.success) {
-                setUsuarios(prev => prev.map(user =>
-                    user.id === id ? result.data : user
-                ));
-            }
-            return result;
-        } catch (err) {
-            setError(err.message);
-            return { success: false, error: err.message };
-        }
-    };
-
-    const eliminarUsuario = async (id) => {
-        const result = await ejecutarOperacion(
-            supabase
-                .from('usuarios')
-                .update({
-                    activo: false,
-                    updated_at: new Date().toISOString()
-                })
-                .eq('id', id)
-                .select(USUARIOS_SELECT)
-                .single()
-        );
-
+    const actualizarUsuario = useCallback(async (id, cambios) => {
+        const result = await llamarApi(`/api/usuarios/${id}`, 'PATCH', cambios)
         if (result.success) {
-            setUsuarios(prev => prev.map(user =>
-                user.id === id ? result.data : user
-            ));
+            setUsuarios((prev) => ordenar(prev.map((u) => (u.id === id ? result.data : u))))
         }
-        return result;
-    };
+        return result
+    }, [])
 
-    const toggleEstadoUsuario = async (id, activo) => {
-        return await actualizarUsuario(id, { activo });
-    };
+    const eliminarUsuario = useCallback((id) => actualizarUsuario(id, { activo: false }), [actualizarUsuario])
 
-    const verificarClave = async (clavePlana, claveHash) => {
-        return await bcrypt.compare(clavePlana, claveHash);
-    };
-
-    const obtenerUsuarioPorId = async (id) => {
+    const obtenerUsuarioPorId = useCallback(async (id) => {
         try {
-            const { data, error } = await supabase
-                .from('usuarios')
-                .select(USUARIOS_SELECT)
-                .eq('id', id)
-                .single();
-
-            if (error) throw error;
-            return { success: true, data };
+            const { data, error: err } = await supabase
+                .from('usuarios').select(USUARIOS_SELECT).eq('id', id).single()
+            if (err) throw err
+            return { success: true, data }
         } catch (err) {
-            return { success: false, error: err.message };
+            return { success: false, error: err.message }
         }
-    };
+    }, [])
 
-    const buscarUsuarios = async (termino) => {
-        return await fetchUsuarios({ search: termino });
-    };
-
-    // Recargar cuando cambia sucursalId
     useEffect(() => {
-        fetchUsuarios();
-    }, [fetchUsuarios]);
+        fetchUsuarios()
+    }, [fetchUsuarios])
 
     return {
         usuarios,
@@ -213,15 +117,14 @@ export const useUsuarios = (sucursalId = null) => {
         actualizarUsuario,
         eliminarUsuario,
         obtenerUsuarioPorId,
-        verificarClave,
-        buscarUsuarios,
+        buscarUsuarios: (termino) => fetchUsuarios({ search: termino }),
 
-        inactivarUsuario: (id) => toggleEstadoUsuario(id, false),
-        reactivarUsuario: (id) => toggleEstadoUsuario(id, true),
+        inactivarUsuario: (id) => actualizarUsuario(id, { activo: false }),
+        reactivarUsuario: (id) => actualizarUsuario(id, { activo: true }),
 
-        filtrarPorSucursal: (sucursalId) => fetchUsuarios({ sucursalId }),
+        filtrarPorSucursal: (id) => fetchUsuarios({ sucursalId: id }),
         filtrarPorEstado: (activo) => fetchUsuarios({ activo }),
         filtrarPorRol: (rol_id) => fetchUsuarios({ rol_id }),
-        mostrarTodos: () => fetchUsuarios({ todasSucursales: true })
-    };
-};
+        mostrarTodos: () => fetchUsuarios({ todasSucursales: true }),
+    }
+}

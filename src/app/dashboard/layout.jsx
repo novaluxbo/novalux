@@ -2,7 +2,6 @@
 "use client"
 
 import { useAuth } from '@/contexts/AuthContext'
-import { SucursalProvider } from '@/contexts/SucursalContext'
 import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 import Sidebar from '@/components/layout/sidebar/Sidebar'
@@ -30,19 +29,23 @@ export default function DashboardLayout({ children }) {
     }
 
     if (!isAuthenticated()) {
-        return null
+        return (
+            <div className="flex items-center justify-center min-h-screen bg-gray-50">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+            </div>
+        )
     }
 
     return (
-        <SucursalProvider>
-            <SessionGuard>
-                <div className="flex h-screen bg-gray-50">
-                    <Sidebar />
-                    <main className={`flex-1 overflow-auto transition-all duration-300 ${isCollapsed ? 'ml-0' : 'ml-2'}`}>
-                        {children}
-                    </main>
-                </div>
-            </SessionGuard>
-        </SucursalProvider>
+
+        <SessionGuard>
+            <div className="flex h-screen bg-gray-50">
+                <Sidebar />
+                <main className={`flex-1 overflow-auto transition-all duration-300 ${isCollapsed ? 'ml-0' : 'ml-2'}`}>
+                    {children}
+                </main>
+            </div>
+        </SessionGuard>
+
     )
 }

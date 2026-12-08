@@ -2,7 +2,9 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { createClient } from '@/lib/supabase/client';
+import { useRoles } from '@/hooks/data/useRoles';
+import { useSucursal } from '@/contexts/SucursalContext';
+import { CLAVE_MIN } from '@/lib/usuariosApi';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     XMarkIcon,
@@ -15,8 +17,6 @@ import {
     PowerIcon
 } from '@heroicons/react/24/outline';
 
-const supabase = createClient()
-
 export default function EditarUsuario({
     usuario,
     onCancelar,
@@ -26,8 +26,8 @@ export default function EditarUsuario({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
-    const [roles, setRoles] = useState([]);
-    const [sucursales, setSucursales] = useState([]);
+    const { roles, error: rolesError } = useRoles();
+    const { sucursales: todasSucursales } = useSucursal();
 
     const [formData, setFormData] = useState({
         nombre: '',
@@ -38,36 +38,24 @@ export default function EditarUsuario({
         activo: true
     });
 
+    // Cargar el formulario con los datos del usuario (sin consultas: roles y sucursales ya están en memoria)
     useEffect(() => {
-        const cargarDatos = async () => {
-            try {
-                const { data: rolesData, error: rolesError } = await supabase
-                    .from('roles').select('id, nombre').order('nombre');
-                if (rolesError) throw rolesError;
-                setRoles(rolesData || []);
-
-                const { data: sucursalesData, error: sucursalesError } = await supabase
-                    .from('sucursales').select('id, nombre').order('nombre');
-                if (sucursalesError) throw sucursalesError;
-                setSucursales(sucursalesData || []);
-
-                if (usuario) {
-                    setFormData({
-                        nombre: usuario.nombre || '',
-                        clave: '',
-                        confirmarClave: '',
-                        rol_id: usuario.rol_id?.toString() || '',
-                        sucursal_id: usuario.sucursal_id?.toString() || '',
-                        activo: usuario.activo !== undefined ? usuario.activo : true,
-                    });
-                }
-            } catch (err) {
-                console.error('Error cargando datos:', err);
-                setError('Error al cargar datos necesarios');
-            }
-        };
-        cargarDatos();
+        if (!usuario) return;
+        setFormData({
+            nombre: usuario.nombre || '',
+            clave: '',
+            confirmarClave: '',
+            rol_id: usuario.rol_id?.toString() || '',
+            sucursal_id: usuario.sucursal_id?.toString() || '',
+            activo: usuario.activo !== undefined ? usuario.activo : true,
+        });
     }, [usuario]);
+
+    // Sucursales activas (más la actual del usuario, aunque esté inactiva)
+    const sucursales = useMemo(
+        () => todasSucursales.filter((s) => s.activo || s.id === usuario?.sucursal_id),
+        [todasSucursales, usuario?.sucursal_id]
+    );
 
     // ✅ Helper: nombre del rol seleccionado (normalizado a minúsculas)
     const nombreRolSeleccionado = useMemo(() => {
@@ -96,13 +84,18 @@ export default function EditarUsuario({
             setLoading(false);
             return;
         }
-        if (formData.clave && formData.clave.length < 4) {
-            setError('La contraseña debe tener al menos 4 caracteres');
+        if (formData.clave && formData.clave.length < CLAVE_MIN) {
+            setError(`La contraseña debe tener al menos ${CLAVE_MIN} caracteres`);
             setLoading(false);
             return;
         }
         if (!formData.rol_id) {
             setError('Debe seleccionar un rol');
+            setLoading(false);
+            return;
+        }
+        if (!esAdmin && !formData.sucursal_id) {
+            setError('Debe seleccionar una sucursal');
             setLoading(false);
             return;
         }
@@ -112,15 +105,8 @@ export default function EditarUsuario({
                 nombre: formData.nombre.trim(),
                 rol_id: parseInt(formData.rol_id),
                 activo: formData.activo,
-                updated_at: new Date().toISOString()
+                sucursal_id: esAdmin ? null : parseInt(formData.sucursal_id),
             };
-
-            // ✅ Admin no lleva sucursal; cualquier otro rol sí
-            if (!esAdmin && formData.sucursal_id) {
-                updates.sucursal_id = parseInt(formData.sucursal_id);
-            } else {
-                updates.sucursal_id = null;
-            }
 
             if (formData.clave) {
                 updates.clave = formData.clave;
@@ -208,7 +194,7 @@ export default function EditarUsuario({
 
                     {/* Alertas */}
                     <AnimatePresence>
-                        {error && (
+                        {(error || rolesError) && (
                             <motion.div
                                 initial={{ opacity: 0, y: -20 }}
                                 animate={{ opacity: 1, y: 0 }}
@@ -218,7 +204,7 @@ export default function EditarUsuario({
                                 <div className="p-4 bg-gradient-to-r from-red-50 to-red-100 border border-red-200 rounded-xl shadow-sm">
                                     <div className="flex items-center">
                                         <ExclamationTriangleIcon className="h-5 w-5 text-red-500 mr-2" />
-                                        <p className="text-red-700 text-sm font-medium">{error}</p>
+                                        <p className="text-red-700 text-sm font-medium">{error || rolesError}</p>
                                     </div>
                                 </div>
                             </motion.div>
@@ -265,6 +251,17 @@ export default function EditarUsuario({
                                             className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500"
                                             placeholder="Ingrese el nombre de usuario"
                                         />
+                                    </div>
+
+                                    <div>
+                                        <p className="text-sm text-gray-600">
+                                            Correo de acceso: <span className="font-medium text-gray-800">{usuario?.email || 'sin correo'}</span>
+                                        </p>
+                                        {!usuario?.auth_id && (
+                                            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
+                                                Este usuario aún no tiene acceso al sistema. Asígnele una contraseña para activarlo.
+                                            </p>
+                                        )}
                                     </div>
 
                                     <div className="space-y-4 bg-emerald-50 p-4 rounded-xl border border-emerald-100">
@@ -339,7 +336,7 @@ export default function EditarUsuario({
                                         >
                                             <label className="block text-sm font-semibold text-gray-700 mb-3 flex items-center">
                                                 <BuildingOfficeIcon className="h-4 w-4 mr-2 text-emerald-500" />
-                                                Sucursal
+                                                Sucursal *
                                             </label>
                                             <select
                                                 name="sucursal_id"

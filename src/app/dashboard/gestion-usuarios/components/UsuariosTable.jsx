@@ -117,12 +117,7 @@ export default function UsuariosTable({
         visible: { opacity: 1, scale: 1, transition: { duration: 0.3, ease: "easeOut" } }
     };
 
-    const rowVariants = {
-        hidden: { opacity: 0, y: 10 },
-        visible: { opacity: 1, y: 0, transition: { duration: 0.3 } }
-    };
-
-    if (loading) {
+    if (loading && usuarios.length === 0) {
         return <LoadingState message="Cargando usuarios..." />;
     }
 
@@ -229,12 +224,9 @@ export default function UsuariosTable({
                                     { name: 'Última Modificación', icon: CalendarIcon, width: 'w-1/6' },
                                     { name: 'Estado', icon: CheckCircleIcon, width: 'w-1/6' },
                                     { name: 'Acciones', icon: PencilIcon, width: 'w-1/6' }
-                                ].map((header, index) => (
-                                    <motion.th
+                                ].map((header) => (
+                                    <th
                                         key={header.name}
-                                        initial={{ opacity: 0, x: -10 }}
-                                        animate={{ opacity: 1, x: 0 }}
-                                        transition={{ delay: index * 0.1 }}
                                         className={`px-6 py-4 ${header.width}`}
                                     >
                                         <div className="flex items-center justify-center space-x-2">
@@ -243,7 +235,7 @@ export default function UsuariosTable({
                                                 {header.name}
                                             </span>
                                         </div>
-                                    </motion.th>
+                                    </th>
                                 ))}
                             </tr>
                         </thead>
@@ -254,18 +246,11 @@ export default function UsuariosTable({
             {/* Cuerpo tabla */}
             <div className="flex-1 overflow-y-auto min-h-0">
                 <table className="min-w-full table-fixed">
-                    <motion.tbody
-                        initial="hidden"
-                        animate="visible"
-                        variants={{ visible: { transition: { staggerChildren: 0.05 } } }}
-                        className="bg-white"
-                    >
+                    <motion.tbody className="bg-white">
                         <AnimatePresence>
                             {usuariosFiltrados.map((usuario) => (
                                 <motion.tr
                                     key={usuario.id}
-                                    variants={rowVariants}
-                                    layout
                                     whileHover={{
                                         backgroundColor: "rgba(249, 250, 251, 0.8)",
                                         transition: { duration: 0.2 }

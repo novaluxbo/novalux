@@ -25,7 +25,6 @@ export function AuthProvider({ children }) {
         const supabase = createClient()
         setUser(null)
         setSessionValid(false)
-
         if (typeof window !== 'undefined') {
             ['currentUser', 'jc_currentUser', 'auth_user_id', 'auth_login_timestamp',
                 'jc_auth_user_id', 'jc_auth_login_timestamp', 'jc_auth_user_updated_at',
@@ -137,24 +136,6 @@ export function AuthProvider({ children }) {
         }
     }, [cargarUsuarioPorAuthId, setUserSiCambio])
 
-    // ============================================================
-    // PUENTE localStorage
-    // ============================================================
-    useEffect(() => {
-        if (typeof window === 'undefined' || loading) return
-
-        if (user) {
-            localStorage.setItem('currentUser', JSON.stringify(user))
-            localStorage.setItem('jc_currentUser', JSON.stringify(user))
-        } else {
-            localStorage.removeItem('currentUser')
-            localStorage.removeItem('jc_currentUser')
-        }
-    }, [user, loading])
-
-    // ============================================================
-    // Realtime + polling (solo si hay user)
-    // ============================================================
     useEffect(() => {
         if (!user?.id) return
         const supabase = createClient()

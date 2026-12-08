@@ -1,41 +1,50 @@
 // src/lib/permisos.js
 import { createClient } from '@/lib/supabase/server'
 
-export async function obtenerPermisosEfectivos(usuarioId) {
+// rolId es opcional: si ya lo tienes, se evita volver a consultar `usuarios`
+export async function obtenerPermisosEfectivos(usuarioId, rolId = null) {
     const supabase = await createClient()
 
-    const { data: usuario, error: userError } = await supabase
-        .from('usuarios')
-        .select('rol_id')
-        .eq('id', usuarioId)
-        .eq('activo', true)
-        .single()
+    if (rolId == null) {
+        const { data: usuario, error } = await supabase
+            .from('usuarios')
+            .select('rol_id')
+            .eq('id', usuarioId)
+            .eq('activo', true)
+            .single()
 
-    if (userError || !usuario) return []
-
-    const { data: rolPermisos } = await supabase
-        .from('rol_permisos')
-        .select('permisos:permiso_id (codigo)')
-        .eq('rol_id', usuario.rol_id)
-
-    const permisosRol = new Set(
-        (rolPermisos || []).map(rp => rp.permisos?.codigo).filter(Boolean)
-    )
-
-    const { data: overrides } = await supabase
-        .from('usuario_permisos')
-        .select('permitido, permisos:permiso_id (codigo)')
-        .eq('usuario_id', usuarioId)
-
-    const permisosEfectivos = new Set(permisosRol)
-    for (const o of overrides || []) {
-        const codigo = o.permisos?.codigo
-        if (!codigo) continue
-        if (o.permitido) permisosEfectivos.add(codigo)
-        else permisosEfectivos.delete(codigo)
+        if (error || !usuario) return []
+        rolId = usuario.rol_id
     }
 
-    return Array.from(permisosEfectivos)
+    // Las dos consultas son independientes: se piden en paralelo
+    const [rol, propios] = await Promise.all([
+        supabase
+            .from('rol_permisos')
+            .select('permisos:permiso_id (codigo)')
+            .eq('rol_id', rolId),
+        supabase
+            .from('usuario_permisos')
+            .select('permitido, permisos:permiso_id (codigo)')
+            .eq('usuario_id', usuarioId),
+    ])
+
+    // Si una falla, no entregar permisos a medias (podría ignorar una restricción)
+    const error = rol.error || propios.error
+    if (error) throw new Error(`Error obteniendo permisos: ${error.message}`)
+
+    const efectivos = new Set(
+        (rol.data || []).map((rp) => rp.permisos?.codigo).filter(Boolean)
+    )
+
+    for (const o of propios.data || []) {
+        const codigo = o.permisos?.codigo
+        if (!codigo) continue
+        if (o.permitido) efectivos.add(codigo)
+        else efectivos.delete(codigo)
+    }
+
+    return Array.from(efectivos)
 }
 
 export async function tienePermiso(usuarioId, codigo) {
@@ -45,5 +54,5 @@ export async function tienePermiso(usuarioId, codigo) {
 
 export async function tieneAlgunPermiso(usuarioId, codigos) {
     const permisos = await obtenerPermisosEfectivos(usuarioId)
-    return codigos.some(c => permisos.includes(c))
+    return codigos.some((c) => permisos.includes(c))
 }

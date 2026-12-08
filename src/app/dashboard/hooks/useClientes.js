@@ -75,7 +75,7 @@ export const useClientes = () => {
             });
             if (isMounted.current) setError(err?.message || 'Error al cargar clientes');
         } finally {
-            if (isMounted.current) setLoading(false);
+            if (isMounted.current && abortRef.current === controller) setLoading(false);
         }
     }, []);
 
@@ -83,13 +83,9 @@ export const useClientes = () => {
         isMounted.current = true;
         cargarClientes();
 
-        const handleChange = () => cargarClientes();
-        window.addEventListener('jc:storage', handleChange);
-
         return () => {
             isMounted.current = false;
             abortRef.current?.abort();
-            window.removeEventListener('jc:storage', handleChange);
         };
     }, [cargarClientes]);
 

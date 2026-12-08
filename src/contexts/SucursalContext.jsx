@@ -9,7 +9,7 @@ const SucursalContext = createContext(undefined);
 
 export function SucursalProvider({ children }) {
     const supabase = createClient();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
 
     // 👇 Extraemos el id para usarlo como dep estable.
     //    `user` cambia de referencia cuando Supabase re-valida la sesión en foco,
@@ -18,7 +18,10 @@ export function SucursalProvider({ children }) {
 
     const [sucursalSeleccionada, setSucursalSeleccionada] = useState(null);
     const [sucursales, setSucursales] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [cargando, setLoading] = useState(false);
+    const [cargadoPara, setCargadoPara] = useState(null);
+    // Evita el instante "sin datos" antes de que empiece la primera carga
+    const loading = authLoading || cargando || (!!userId && cargadoPara !== userId);
 
     // ================================
     // 🔵 GET - Obtener todas las sucursales
@@ -56,6 +59,7 @@ export function SucursalProvider({ children }) {
             }
         } finally {
             if (!silent) setLoading(false);
+            setCargadoPara(userId);
         }
     }, [userId]);
 
@@ -67,6 +71,7 @@ export function SucursalProvider({ children }) {
         if (!userId) {
             setSucursalSeleccionada(null);
             setSucursales([]);
+            setCargadoPara(null);
             setLoading(false);
             return;
         }

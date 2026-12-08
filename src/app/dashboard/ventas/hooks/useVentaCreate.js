@@ -120,7 +120,7 @@ export function useVentaCreate({ currentUser } = {}) {
                 .from('ventas')
                 .insert(filas)
                 .select(`
-                    id, fecha_venta, created_at, updated_at,
+                    id, numero_recibo, fecha_venta, created_at, updated_at,
                     cliente_id, codigo_cliente, nombre_cliente, tipo_cliente,
                     producto_id, codigo_producto, nombre_producto, descripcion_producto,
                     categoria_id, categoria_nombre,

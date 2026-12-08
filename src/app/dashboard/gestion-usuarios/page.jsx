@@ -3,20 +3,20 @@
 
 import { useState } from 'react';
 import { useUsuarios } from '@/hooks/data/useUsuarios';
+import { useSucursal } from '@/contexts/SucursalContext';
 import UsuariosTable from './components/UsuariosTable';
 import Header from './components/Header';
 import NuevoUsuarioVista from './components/NuevoUsuarioVista';
 import EditarUsuario from './components/EditarUsuario';
-import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
 
 export default function GestionUsuarios() {
     const [vistaActual, setVistaActual] = useState('lista');
     const [usuarioEditando, setUsuarioEditando] = useState(null);
 
-    const { usuarios, loading, fetchUsuarios, crearUsuario, actualizarUsuario } = useUsuarios();
+    const { usuarios, loading, crearUsuario, actualizarUsuario } = useUsuarios();
 
-    const { values } = useMultiLocalStorageListener(["sucursalSeleccionada"]);
-    const { sucursalSeleccionada } = values;
+    // Sucursal desde el contexto (antes: listener de localStorage → recargas extra)
+    const { sucursalSeleccionada } = useSucursal();
     const sucursalSeleccionadaId = sucursalSeleccionada?.id;
 
     const handleNuevoUsuario = () => setVistaActual('nuevo');
@@ -26,10 +26,10 @@ export default function GestionUsuarios() {
         setVistaActual('editar');
     };
 
+    // crearUsuario / actualizarUsuario ya actualizan la lista: no hace falta volver a pedirla
     const handleVolverALista = () => {
         setVistaActual('lista');
         setUsuarioEditando(null);
-        fetchUsuarios();
     };
 
     const renderVista = () => {
