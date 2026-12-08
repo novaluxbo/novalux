@@ -44,47 +44,43 @@ export function AuthProvider({ children }) {
         }
     }, [])
 
-    // ============================================================
-    // Helper: cargar usuario SIN join a sucursales
-    // (la sucursal del usuario se obtiene de SucursalContext)
-    // ============================================================
     const cargarUsuarioPorAuthId = useCallback(async (authId) => {
         const supabase = createClient()
         const { data, error } = await supabase
             .from('usuarios')
             .select(`
-                *,
-                roles:rol_id (id, nombre, descripcion)
-            `)
+            id,
+            auth_id,
+            nombre,
+            email,
+            caja,
+            rol_id,
+            sucursal_id,
+            activo,
+            debe_cambiar_password,
+            created_at,
+            updated_at,
+            roles:rol_id (id, nombre, descripcion)
+        `)
             .eq('auth_id', authId)
             .eq('activo', true)
-            .single()
+            .maybeSingle()
 
-        if (error || !data) return null
-        const { clave, ...safe } = data
-        return safe
+        if (error) throw error
+        if (!data) return null
+        return data
     }, [])
 
     // ============================================================
     // Helper: solo actualizar user si CAMBIÓ algo relevante
     // ============================================================
     const setUserSiCambio = useCallback((nuevoUser) => {
-        const anterior = userRef.current
-        if (!anterior || !nuevoUser) {
-            setUser(nuevoUser)
-            return
-        }
-        // Comparar solo campos relevantes (no el objeto completo)
-        const cambio =
-            anterior.id !== nuevoUser.id ||
-            anterior.rol_id !== nuevoUser.rol_id ||
-            anterior.activo !== nuevoUser.activo ||
-            anterior.nombre !== nuevoUser.nombre ||
-            anterior.sucursal_id !== nuevoUser.sucursal_id ||
-            anterior.updated_at !== nuevoUser.updated_at
-
-        if (cambio) setUser(nuevoUser)
-        // Si no cambió, no hacer setUser → no re-renderiza el árbol
+        setUser((anterior) => {
+            if (!anterior || !nuevoUser) return nuevoUser
+            const campos = ['id', 'rol_id', 'activo', 'nombre', 'sucursal_id', 'updated_at']
+            const cambio = campos.some((c) => anterior[c] !== nuevoUser[c])
+            return cambio ? nuevoUser : anterior
+        })
     }, [])
 
     // ============================================================
@@ -94,41 +90,44 @@ export function AuthProvider({ children }) {
         isMountedRef.current = true
         const supabase = createClient()
 
-        const init = async () => {
+        const cargar = async (authId) => {
             try {
-                const { data: { user: authUser } } = await supabase.auth.getUser()
-
-                if (authUser) {
-                    const fullUser = await cargarUsuarioPorAuthId(authUser.id)
-                    if (fullUser && isMountedRef.current) {
-                        setUserSiCambio(fullUser)
-                    } else if (!fullUser) {
-                        await supabase.auth.signOut()
-                    }
+                const fullUser = await cargarUsuarioPorAuthId(authId)
+                if (!isMountedRef.current) return
+                if (fullUser) {
+                    setUserSiCambio(fullUser)
+                    setSessionValid(true)
+                } else {
+                    await supabase.auth.signOut()
                 }
             } catch (err) {
-                console.error('Error init auth:', err)
+                console.error('Error cargando usuario:', err)
             } finally {
                 if (isMountedRef.current) setLoading(false)
             }
         }
 
-        init()
-
+        // INITIAL_SESSION se dispara solo al suscribirse: no hace falta un init() aparte
         const { data: { subscription } } = supabase.auth.onAuthStateChange(
-            async (event, session) => {
+            (event, session) => {
                 if (event === 'SIGNED_OUT') {
                     setUser(null)
                     setSessionValid(false)
-                } else if (event === 'SIGNED_IN' && session?.user) {
-                    const fullUser = await cargarUsuarioPorAuthId(session.user.id)
-                    if (fullUser && isMountedRef.current) {
-                        setUserSiCambio(fullUser)
-                        setSessionValid(true)
-                    }
+                    setLoading(false)
+                    return
                 }
-                // 👇 IGNORAR TOKEN_REFRESHED y USER_UPDATED
-                //    Supabase los dispara al recuperar foco. No cambian los datos.
+                if (event !== 'INITIAL_SESSION' && event !== 'SIGNED_IN') return
+                if (!session?.user) {
+                    setLoading(false)
+                    return
+                }
+                // SIGNED_IN se repite al recuperar el foco: si ya está cargado, no repetir
+                if (userRef.current?.auth_id === session.user.id) {
+                    setSessionValid(true)
+                    return
+                }
+                // setTimeout: Supabase recomienda no llamar a la BD dentro de este callback
+                setTimeout(() => cargar(session.user.id), 0)
             }
         )
 
@@ -142,7 +141,7 @@ export function AuthProvider({ children }) {
     // PUENTE localStorage
     // ============================================================
     useEffect(() => {
-        if (typeof window === 'undefined') return
+        if (typeof window === 'undefined' || loading) return
 
         if (user) {
             localStorage.setItem('currentUser', JSON.stringify(user))
@@ -151,7 +150,7 @@ export function AuthProvider({ children }) {
             localStorage.removeItem('currentUser')
             localStorage.removeItem('jc_currentUser')
         }
-    }, [user])
+    }, [user, loading])
 
     // ============================================================
     // Realtime + polling (solo si hay user)
@@ -183,8 +182,12 @@ export function AuthProvider({ children }) {
                         await logout(true)
                         return
                     }
-                    const actualizado = await cargarUsuarioPorAuthId(userRef.current.auth_id)
-                    if (actualizado && isMountedRef.current) setUserSiCambio(actualizado)
+                    try {
+                        const actualizado = await cargarUsuarioPorAuthId(userRef.current.auth_id)
+                        if (actualizado && isMountedRef.current) setUserSiCambio(actualizado)
+                    } catch (err) {
+                        console.error('No se pudo refrescar el usuario:', err)
+                    }
                 }
             )
             .subscribe()
@@ -193,11 +196,15 @@ export function AuthProvider({ children }) {
 
         // 👇 Polling cada 60s solo para detectar desactivación, sin re-render si no cambió
         const interval = setInterval(async () => {
-            const actualizado = await cargarUsuarioPorAuthId(userRef.current.auth_id)
-            if (!actualizado) {
-                await logout(true)
-            } else if (isMountedRef.current) {
-                setUserSiCambio(actualizado)
+            try {
+                const actualizado = await cargarUsuarioPorAuthId(userRef.current.auth_id)
+                if (!actualizado) {
+                    await logout(true)
+                } else if (isMountedRef.current) {
+                    setUserSiCambio(actualizado)
+                }
+            } catch (err) {
+                console.error('No se pudo verificar la sesión:', err)
             }
         }, 60000)
 
@@ -215,10 +222,11 @@ export function AuthProvider({ children }) {
     // ============================================================
     const login = useCallback((userData) => {
         if (!userData) return { success: false, error: 'Datos inválidos' }
-        setUser(userData)
+        setUserSiCambio(userData)
         setSessionValid(true)
+        setLoading(false)
         return { success: true }
-    }, [])
+    }, [setUserSiCambio])
 
     const isAuthenticated = useCallback(() => !!user && sessionValid, [user, sessionValid])
 
