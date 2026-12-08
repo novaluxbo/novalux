@@ -50,8 +50,9 @@ export default function CambiarPassword() {
             setLocalError('Completá todos los campos');
             return;
         }
-        if (formData.claveNueva.length < 4) {
-            setLocalError('La nueva contraseña debe tener al menos 4 caracteres');
+        // DESPUÉS
+        if (formData.claveNueva.length < 6) {
+            setLocalError('La nueva contraseña debe tener al menos 6 caracteres');
             return;
         }
         if (formData.claveNueva !== formData.confirmarClave) {
@@ -191,7 +192,7 @@ export default function CambiarPassword() {
                             onChange={handleChange}
                             required
                             className="w-full px-4 py-3 pr-12 bg-gray-50 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500"
-                            placeholder="Mínimo 4 caracteres"
+                            placeholder="Mínimo 6 caracteres"
                         />
                         <button
                             type="button"
