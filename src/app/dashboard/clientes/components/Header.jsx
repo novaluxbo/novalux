@@ -1,8 +1,7 @@
 // src/app/dashboard/clientes/components/Header.jsx
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Building2, User, ShieldCheck, Users, UserPlus, TrendingUp, UserCheck, Leaf } from 'lucide-react';
 
 const containerVariants = {
@@ -25,23 +24,6 @@ export default function Header({
     currentSucursal,
     rolNombre,
 }) {
-    const [ready, setReady] = useState(false);
-    const mountedRef = useRef(true);
-
-    useEffect(() => {
-        mountedRef.current = true;
-        return () => { mountedRef.current = false; };
-    }, []);
-
-    useEffect(() => {
-        if (!currentUser || !currentSucursal) return;
-        const id = requestAnimationFrame(() => {
-            if (mountedRef.current) setReady(true);
-        });
-        return () => cancelAnimationFrame(id);
-    }, [currentUser, currentSucursal]);
-
-    // Normalizar por si currentSucursal viene como string
     const sucursalNombre =
         typeof currentSucursal === 'string'
             ? currentSucursal
@@ -52,14 +34,12 @@ export default function Header({
             ? currentUser
             : currentUser?.nombre || '—';
 
-    // Chips de contexto (sucursal / usuario / rol)
     const CHIPS_INFO = [
         { icon: Building2, label: 'Sucursal', value: sucursalNombre },
         { icon: User, label: 'Usuario', value: usuarioNombre },
         { icon: ShieldCheck, label: 'Rol', value: rolNombre || '—' },
     ];
 
-    // Chips de métricas (total / prospectos / clientes)
     const CHIPS_METRICAS = [
         { icon: Users, label: 'Total', value: metricas?.total ?? 0 },
         { icon: TrendingUp, label: 'Prospectos', value: metricas?.porEstado?.Prospecto ?? 0 },
@@ -82,63 +62,36 @@ export default function Header({
                     </h1>
 
                     <div className="flex flex-wrap items-center gap-2 min-h-[28px]">
-                        <AnimatePresence mode="wait">
-                            {!ready ? (
-                                <motion.div
-                                    key="skeleton"
-                                    initial={{ opacity: 0 }}
-                                    animate={{ opacity: 1 }}
-                                    exit={{ opacity: 0, transition: { duration: 0.1 } }}
-                                    className="flex gap-2"
-                                >
-                                    {[80, 72, 56, 60, 70, 64].map((w) => (
-                                        <div
-                                            key={w}
-                                            className="h-6 rounded-full bg-emerald-800 border border-emerald-700 animate-pulse"
-                                            style={{ width: w }}
-                                        />
-                                    ))}
-                                </motion.div>
-                            ) : (
-                                <motion.div
-                                    key="chips"
-                                    className="flex flex-wrap items-center gap-2"
-                                    initial="hidden"
-                                    animate="visible"
-                                >
-                                    {/* Chips de contexto: sucursal / usuario / rol */}
-                                    {CHIPS_INFO.map(({ icon: Icon, label, value }, i) => (
-                                        <motion.div
-                                            key={`info-${label}`}
-                                            custom={i}
-                                            variants={chipVariants}
-                                            className="inline-flex items-center gap-1.5 bg-emerald-800 border border-emerald-700 px-3 py-1 rounded-full"
-                                        >
-                                            <Icon className="w-3.5 h-3.5 text-amber-400" />
-                                            <span className="text-emerald-300 text-xs">{label}</span>
-                                            <span className="text-emerald-50 text-xs font-medium">{value}</span>
-                                        </motion.div>
-                                    ))}
+                        {/* Chips de contexto: sucursal / usuario / rol */}
+                        {CHIPS_INFO.map(({ icon: Icon, label, value }, i) => (
+                            <motion.div
+                                key={`info-${label}`}
+                                custom={i}
+                                variants={chipVariants}
+                                className="inline-flex items-center gap-1.5 bg-emerald-800 border border-emerald-700 px-3 py-1 rounded-full"
+                            >
+                                <Icon className="w-3.5 h-3.5 text-amber-400" />
+                                <span className="text-emerald-300 text-xs">{label}</span>
+                                <span className="text-emerald-50 text-xs font-medium">{value}</span>
+                            </motion.div>
+                        ))}
 
-                                    {/* Separador */}
-                                    <div className="h-5 w-px bg-emerald-700 mx-1" />
+                        {/* Separador */}
+                        <div className="h-5 w-px bg-emerald-700 mx-1" />
 
-                                    {/* Chips de métricas */}
-                                    {CHIPS_METRICAS.map(({ icon: Icon, label, value }, i) => (
-                                        <motion.div
-                                            key={`met-${label}`}
-                                            custom={CHIPS_INFO.length + i}
-                                            variants={chipVariants}
-                                            className="inline-flex items-center gap-1.5 bg-emerald-950 border border-emerald-800 px-3 py-1 rounded-full"
-                                        >
-                                            <Icon className="w-3.5 h-3.5 text-amber-300" />
-                                            <span className="text-emerald-400 text-xs">{label}</span>
-                                            <span className="text-amber-100 text-xs font-bold">{value}</span>
-                                        </motion.div>
-                                    ))}
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
+                        {/* Chips de métricas */}
+                        {CHIPS_METRICAS.map(({ icon: Icon, label, value }, i) => (
+                            <motion.div
+                                key={`met-${label}`}
+                                custom={CHIPS_INFO.length + i}
+                                variants={chipVariants}
+                                className="inline-flex items-center gap-1.5 bg-emerald-950 border border-emerald-800 px-3 py-1 rounded-full"
+                            >
+                                <Icon className="w-3.5 h-3.5 text-amber-300" />
+                                <span className="text-emerald-400 text-xs">{label}</span>
+                                <span className="text-amber-100 text-xs font-bold">{value}</span>
+                            </motion.div>
+                        ))}
                     </div>
                 </div>
 

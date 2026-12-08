@@ -7,33 +7,26 @@ import FiltrosClientes from './components/FiltrosClientes';
 import TablaClientes from './components/TablaClientes';
 import ModalNuevoCliente from './components/ModalNuevoCliente';
 import ModalEditarCliente from './components/ModalEditarCliente';
-import ModalConfirmarBaja from './components/ModalConfirmarBaja';   // ✅ nuevo
+import ModalConfirmarBaja from './components/ModalConfirmarBaja';
 import { useClientes } from './hooks/useClientes';
 import { useCrearCliente } from './hooks/useCrearCliente';
 import { useEditarCliente } from './hooks/useEditarCliente';
 import { useBajaCliente } from './hooks/useBajaCliente';
-import { useMultiLocalStorageListener } from '@/hooks/listener/useLocalStorageListener';
+import { useAuth } from '@/contexts/AuthContext';
+import { useSucursal } from '@/contexts/SucursalContext';
 
 export default function ClientesPage() {
     const [busqueda, setBusqueda] = useState('');
     const [departamento, setDepartamento] = useState('');
     const [modalNuevo, setModalNuevo] = useState(false);
     const [clienteEditando, setClienteEditando] = useState(null);
-
-    // ✅ Nuevo estado para el modal de baja
     const [clienteADarBaja, setClienteADarBaja] = useState(null);
 
-    const { values } = useMultiLocalStorageListener([
-        'currentUser',
-        'sucursalSeleccionada',
-    ]);
-    const currentUser = values.currentUser;
-    const currentSucursal = values.sucursalSeleccionada;
+    const { user: currentUser, loading: authLoading } = useAuth();
+    const { sucursalSeleccionada: currentSucursal } = useSucursal();
 
-    const rolNombre =
-        currentUser?.roles?.nombre ||
-        (Array.isArray(currentUser?.roles) ? currentUser.roles[0]?.nombre : null) ||
-        (currentUser?.rol_id ? `Rol ${currentUser.rol_id}` : '—');
+    // Con el join `roles:rol_id (...)`, `roles` siempre es objeto
+    const rolNombre = currentUser?.roles?.nombre || '—';
 
     const {
         clientes,
@@ -72,18 +65,16 @@ export default function ClientesPage() {
         return res;
     }, [actualizarCliente, obtenerClientes]);
 
-    // ✅ Ahora el "Dar de baja" viene desde el modal de edición → abre confirmación
     const handleSolicitarBaja = useCallback((cliente) => {
         setClienteADarBaja(cliente);
     }, []);
 
-    // ✅ Confirmación final desde el modal de baja
     const handleConfirmarBaja = useCallback(async () => {
         if (!clienteADarBaja) return;
         const res = await darDeBajaCliente(clienteADarBaja.id);
         if (res.success) {
             setClienteADarBaja(null);
-            setClienteEditando(null);   // cerramos también el modal de editar
+            setClienteEditando(null);
             await obtenerClientes();
         }
     }, [clienteADarBaja, darDeBajaCliente, obtenerClientes]);
@@ -92,6 +83,17 @@ export default function ClientesPage() {
         const res = await reactivarCliente(cliente.id);
         if (res.success) await obtenerClientes();
     }, [reactivarCliente, obtenerClientes]);
+
+    if (authLoading) {
+        return (
+            <div className="p-6">
+                <div className="flex items-center gap-2 text-emerald-700">
+                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-emerald-600"></div>
+                    <span>Cargando...</span>
+                </div>
+            </div>
+        );
+    }
 
     if (!currentUser) {
         return (
@@ -150,7 +152,7 @@ export default function ClientesPage() {
                     cliente={clienteEditando}
                     onCerrar={() => setClienteEditando(null)}
                     onActualizar={handleEditar}
-                    onDarBaja={handleSolicitarBaja}     // ✅ abre modal de confirmación
+                    onDarBaja={handleSolicitarBaja}
                     onReactivar={handleReactivar}
                     responsables={responsables}
                     currentUser={currentUser}
@@ -159,7 +161,6 @@ export default function ClientesPage() {
                 />
             )}
 
-            {/* ✅ Modal de confirmación de baja */}
             <ModalConfirmarBaja
                 abierto={!!clienteADarBaja}
                 cliente={clienteADarBaja}
