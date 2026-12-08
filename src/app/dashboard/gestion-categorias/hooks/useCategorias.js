@@ -4,24 +4,33 @@ import { createClient } from '@/lib/supabase/client';
 
 const supabase = createClient()
 
-// Enriquece una categoría con sus conteos de productos
-const enriquecerCategoria = async (data) => {
-    const [{ count: totalProductos }, { count: productosActivos }] = await Promise.all([
-        supabase
-            .from('productos')
-            .select('*', { count: 'exact', head: true })
-            .eq('categoria_id', data.id),
-        supabase
-            .from('productos')
-            .select('*', { count: 'exact', head: true })
-            .eq('categoria_id', data.id)
-            .eq('activo', true),
-    ]);
+// Trae los conteos de productos por categoría en UNA sola consulta.
+// Devuelve un mapa: { [categoria_id]: { total, activos } }
+const fetchConteosPorCategoria = async () => {
+    const { data, error } = await supabase
+        .from('productos')
+        .select('categoria_id, activo');
 
+    if (error) throw error;
+
+    const mapa = {};
+    for (const p of data || []) {
+        const id = p.categoria_id;
+        if (id == null) continue;
+        if (!mapa[id]) mapa[id] = { total: 0, activos: 0 };
+        mapa[id].total++;
+        if (p.activo) mapa[id].activos++;
+    }
+    return mapa;
+};
+
+// Aplica el mapa de conteos a una fila de categoría
+const aplicarConteos = (categoria, mapa) => {
+    const c = mapa[categoria.id] || { total: 0, activos: 0 };
     return {
-        ...data,
-        total_productos: totalProductos || 0,
-        productos_activos: productosActivos || 0,
+        ...categoria,
+        total_productos: c.total,
+        productos_activos: c.activos,
     };
 };
 
@@ -35,16 +44,15 @@ export const useCategorias = () => {
         setLoading(true);
         setError(null);
         try {
-            const { data, error: supabaseError } = await supabase
-                .from('categorias')
-                .select('*')
-                .order('nombre');
+            // Una sola consulta para categorías + una sola para conteos
+            const [{ data, error: supabaseError }, conteos] = await Promise.all([
+                supabase.from('categorias').select('*').order('nombre'),
+                fetchConteosPorCategoria(),
+            ]);
 
             if (supabaseError) throw supabaseError;
 
-            const categoriasEnriquecidas = await Promise.all(
-                data.map(enriquecerCategoria)
-            );
+            const categoriasEnriquecidas = (data || []).map(cat => aplicarConteos(cat, conteos));
 
             setCategorias(categoriasEnriquecidas);
             return categoriasEnriquecidas;
@@ -72,6 +80,7 @@ export const useCategorias = () => {
 
             if (supabaseError) throw supabaseError;
 
+            // Categoría nueva: todavía no tiene productos
             const nueva = {
                 ...data,
                 total_productos: 0,
@@ -104,7 +113,19 @@ export const useCategorias = () => {
 
             if (supabaseError) throw supabaseError;
 
-            const enriquecida = await enriquecerCategoria(data);
+            // Recalcula solo los conteos de esta categoría (1 consulta)
+            const { data: productos, error: prodError } = await supabase
+                .from('productos')
+                .select('activo')
+                .eq('categoria_id', id);
+
+            if (prodError) throw prodError;
+
+            const total = productos?.length || 0;
+            const activos = (productos || []).filter(p => p.activo).length;
+
+            const enriquecida = { ...data, total_productos: total, productos_activos: activos };
+
             setCategorias(prev => prev.map(cat => cat.id === id ? enriquecida : cat));
             return enriquecida;
         } catch (err) {
@@ -160,7 +181,19 @@ export const useCategorias = () => {
 
             if (supabaseError) throw supabaseError;
 
-            const enriquecida = await enriquecerCategoria(data);
+            // Recalcula solo los conteos de esta categoría (1 consulta)
+            const { data: productos, error: prodError } = await supabase
+                .from('productos')
+                .select('activo')
+                .eq('categoria_id', id);
+
+            if (prodError) throw prodError;
+
+            const total = productos?.length || 0;
+            const activos = (productos || []).filter(p => p.activo).length;
+
+            const enriquecida = { ...data, total_productos: total, productos_activos: activos };
+
             setCategorias(prev => prev.map(cat => cat.id === id ? enriquecida : cat));
             return enriquecida;
         } catch (err) {

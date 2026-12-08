@@ -1,8 +1,8 @@
 // src/app/dashboard/gestion-categorias/components/Header.jsx
 'use client';
-import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
+import { useAuth } from '@/contexts/AuthContext';
+import { useSucursal } from '@/contexts/SucursalContext';
 import { Building2, User, ShieldCheck, Tag } from 'lucide-react';
 
 const containerVariants = {
@@ -31,18 +31,10 @@ const Chip = ({ icon: Icon, label, value, index }) => (
 );
 
 export default function Header({ onNuevaCategoria, totalCategorias }) {
-    const { values } = useMultiLocalStorageListener([
-        "sucursalSeleccionada",
-        "currentUser",
-    ]);
+    const { user: currentUser, loading: authLoading } = useAuth();
+    const { sucursalSeleccionada, loading: sucursalLoading } = useSucursal();
 
-    const { sucursalSeleccionada, currentUser } = values;
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        // ✅ Solo depende de currentUser; sucursal puede ser null (admin sin sucursal)
-        if (currentUser) setLoading(false);
-    }, [currentUser]);
+    const loading = authLoading || sucursalLoading;
 
     if (loading) {
         return (
