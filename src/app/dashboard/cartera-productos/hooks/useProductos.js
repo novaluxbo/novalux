@@ -6,9 +6,12 @@ import { usePermisos } from '@/hooks/usePermisos';
 
 const supabase = createClient();
 
-export const useProductos = (sucursalId) => {
+export const useProductos = (sucursalSeleccionada) => {
+    // Derivamos id y nombre del contexto
+    const sucursal_id = sucursalSeleccionada?.id;
+    const sucursal_nombre = sucursalSeleccionada?.nombre;
+
     const [productos, setProductos] = useState([]);
-    const sucursal_id = sucursalId;
     const [categorias, setCategorias] = useState([]);
     const [catalogoGlobal, setCatalogoGlobal] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -20,7 +23,12 @@ export const useProductos = (sucursalId) => {
         cargarProductos();
         cargarCategorias();
         cargarCatalogoGlobal();
-    }, [sucursalId]);
+    }, [sucursal_id]);
+
+    // Info de sucursal reutilizable (sin pedirla a la BD)
+    const sucursalInfo = sucursal_id
+        ? { id: sucursal_id, nombre: sucursal_nombre || 'Sucursal' }
+        : null;
 
     const cargarProductos = async () => {
         if (!sucursal_id) {
@@ -30,34 +38,32 @@ export const useProductos = (sucursalId) => {
 
         setLoading(true);
         try {
-            const { data: catalogo, error: errCat } = await supabase
-                .from('productos')
-                .select(`
-                id, codigo, nombre, descripcion, precio, precio_mayorista,
-                fecha_vencimiento, costo, activo, created_at, updated_at,
-                categoria_id,
-                categorias ( id, nombre )
-            `)
-                .order('codigo', { ascending: true });
+            // 2 peticiones en paralelo (antes eran 3 secuenciales)
+            const [
+                { data: catalogo, error: errCat },
+                { data: stocks, error: errStock },
+            ] = await Promise.all([
+                supabase
+                    .from('productos')
+                    .select(`
+                        id, codigo, nombre, descripcion, precio, precio_mayorista,
+                        fecha_vencimiento, costo, activo, created_at, updated_at,
+                        categoria_id,
+                        categorias ( id, nombre )
+                    `)
+                    .order('codigo', { ascending: true }),
+                supabase
+                    .from('productos_stock')
+                    .select(`
+                        id, producto_id, sucursal_id,
+                        stock_actual, stock_inicial, stock_minimo, activo,
+                        created_at, updated_at
+                    `)
+                    .eq('sucursal_id', sucursal_id),
+            ]);
 
             if (errCat) throw errCat;
-
-            const { data: stocks, error: errStock } = await supabase
-                .from('productos_stock')
-                .select(`
-                id, producto_id, sucursal_id,
-                stock_actual, stock_inicial, stock_minimo, activo,
-                created_at, updated_at
-            `)
-                .eq('sucursal_id', sucursal_id);
-
             if (errStock) throw errStock;
-
-            const { data: sucursalData } = await supabase
-                .from('sucursales')
-                .select('id, nombre')
-                .eq('id', sucursal_id)
-                .maybeSingle();
 
             const stockPorProducto = new Map(
                 (stocks || []).map(s => [s.producto_id, s])
@@ -88,7 +94,7 @@ export const useProductos = (sucursalId) => {
                     categoria_id: item.categoria_id,
                     sucursal_id: sucursal_id,
                     categorias: item.categorias,
-                    sucursales: sucursalData || { id: sucursal_id, nombre: 'Cargando...' },
+                    sucursales: sucursalInfo,
                     stock_id: stock?.id ?? null,
                     stock_created_at: stock?.created_at ?? null,
                     stock_updated_at: stock?.updated_at ?? null
@@ -270,7 +276,7 @@ export const useProductos = (sucursalId) => {
             }
 
             const stockActual = stocksCreados.find(s => s.sucursal_id === sucursal_id);
-            const sucursalInfo = sucursalesActivas.find(s => s.id === sucursal_id);
+            const sucursalInfoCreacion = sucursalesActivas.find(s => s.id === sucursal_id);
 
             const productoCompleto = {
                 id: nuevoCatalogo.id,
@@ -292,7 +298,9 @@ export const useProductos = (sucursalId) => {
                 categoria_id: nuevoCatalogo.categoria_id,
                 sucursal_id: sucursal_id,
                 categorias: stockActual?.producto?.categorias ?? null,
-                sucursales: sucursalInfo ? { id: sucursalInfo.id, nombre: sucursalInfo.nombre } : null,
+                sucursales: sucursalInfoCreacion
+                    ? { id: sucursalInfoCreacion.id, nombre: sucursalInfoCreacion.nombre }
+                    : sucursalInfo,
                 stock_id: stockActual?.id,
                 stock_created_at: stockActual?.created_at,
                 stock_updated_at: stockActual?.updated_at
@@ -388,11 +396,6 @@ export const useProductos = (sucursalId) => {
 
             const puedeDesactivar = puede('productos.desactivar') || puede('productos.admin');
 
-            console.log('🔑 puedeDesactivar →', puedeDesactivar);
-            console.log('🔑 sucursal_id →', sucursal_id);
-            console.log('🔑 productoData.activo →', productoData.activo);
-            console.log('🔑 id →', id);
-
             const stockPayload = {
                 producto_id: id,
                 sucursal_id: sucursal_id,
@@ -404,25 +407,15 @@ export const useProductos = (sucursalId) => {
                 stockPayload.activo = productoData.activo;
             }
 
-            console.log('🔍 stockPayload →', stockPayload);
-
             const { data: stockUpsert, error: errorStock } = await supabase
                 .from('productos_stock')
                 .upsert(stockPayload, { onConflict: 'producto_id,sucursal_id' })
                 .select()
                 .single();
 
-            console.log('🔍 stockUpsert →', stockUpsert);
-            console.log('🔍 errorStock →', errorStock);
-
             if (errorStock) throw errorStock;
 
-            const { data: sucursalInfo } = await supabase
-                .from('sucursales')
-                .select('id, nombre')
-                .eq('id', sucursal_id)
-                .single();
-
+            // Sucursal desde el contexto (sin pedirla a la BD)
             const productoCompleto = {
                 ...catalogoActualizado,
                 sucursal_id,
@@ -460,14 +453,11 @@ export const useProductos = (sucursalId) => {
     };
 
     const eliminarProducto = async (id) => {
-        console.log('🔍 eliminarProducto →', { id, sucursal_id });
-
         setLoading(true);
         setError(null);
 
         if (!sucursal_id) {
             const msg = 'No hay sucursal seleccionada. Selecciona una sucursal antes de desactivar.';
-            console.error('❌ eliminarProducto sin sucursal_id');
             setError(msg);
             setLoading(false);
             return { success: false, error: msg };
@@ -499,7 +489,6 @@ export const useProductos = (sucursalId) => {
                 )
             );
 
-            console.log('✅ eliminarProducto OK (solo sucursal', sucursal_id, ')');
             return { success: true };
         } catch (error) {
             console.error('ERROR eliminarProducto:', error);

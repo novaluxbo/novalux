@@ -1,3 +1,4 @@
+// src/app/dashboard/cartera-productos/page.jsx
 'use client';
 
 import { useState } from 'react';
@@ -8,7 +9,7 @@ import ModalNuevoProducto from './components/ModalNuevoProducto';
 import ModalEditarProducto from './components/ModalEditarProducto';
 import { useProductos } from './hooks/useProductos';
 import { useDescargarExcelProductos } from './hooks/useDescargarExcelProductos';
-import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
+import { useSucursal } from '@/contexts/SucursalContext';
 
 export default function CarteraProductos() {
     const [modalNuevoAbierto, setModalNuevoAbierto] = useState(false);
@@ -18,8 +19,7 @@ export default function CarteraProductos() {
     const [categoriaFiltro, setCategoriaFiltro] = useState('');
     const [soloActivos, setSoloActivos] = useState(true);
 
-    const { values } = useMultiLocalStorageListener(["sucursalSeleccionada"]);
-    const { sucursalSeleccionada } = values;
+    const { sucursalSeleccionada } = useSucursal();
 
     const {
         productos,
@@ -31,9 +31,8 @@ export default function CarteraProductos() {
         actualizarProducto,
         eliminarProducto,
         recargarProductos
-    } = useProductos(sucursalSeleccionada?.id);
+    } = useProductos(sucursalSeleccionada);
 
-    // ✅ Hook de descarga Excel
     const { descargarExcel, descargando: descargandoExcel } = useDescargarExcelProductos();
 
     const handleCrearProducto = async (datosProducto) => {
@@ -68,10 +67,9 @@ export default function CarteraProductos() {
         }
     };
 
-    // ✅ Handler del botón Descargar Excel
     const handleDescargarExcel = async () => {
         await descargarExcel({
-            productosVisibles: productos,        // el hook aplica los filtros según rol
+            productosVisibles: productos,
             filtros: { filtro, categoriaFiltro, soloActivos }
         });
     };
@@ -83,8 +81,8 @@ export default function CarteraProductos() {
                 onRecargar={recargarProductos}
                 loading={loading}
                 sucursalSeleccionada={sucursalSeleccionada}
-                onDescargarExcel={handleDescargarExcel}   // ✅ nueva prop
-                descargandoExcel={descargandoExcel}       // ✅ nueva prop
+                onDescargarExcel={handleDescargarExcel}
+                descargandoExcel={descargandoExcel}
             />
 
             {error && (
