@@ -1,21 +1,14 @@
+// src/app/dashboard/gestion-sucursales/components/Header.jsx
 'use client';
-import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { useMultiLocalStorageListener } from "@/hooks/listener/useLocalStorageListener";
+import { useAuth } from '@/contexts/AuthContext';
+import { useSucursal } from '@/contexts/SucursalContext';
 
 export default function Header({ onNuevaSucursal }) {
-    const { values } = useMultiLocalStorageListener([
-        "sucursalSeleccionada",
-        "currentUser",
-    ]);
+    const { user: currentUser, loading: authLoading } = useAuth();
+    const { sucursalSeleccionada, loading: sucursalLoading } = useSucursal();
 
-    const { sucursalSeleccionada, currentUser } = values;
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        // ✅ Solo depende de currentUser; sucursal puede ser null (admin sin sucursal)
-        if (currentUser) setLoading(false);
-    }, [currentUser]);
+    const loading = authLoading || sucursalLoading;
 
     if (loading) {
         return (
