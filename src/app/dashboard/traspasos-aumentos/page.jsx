@@ -21,14 +21,8 @@ export default function ControlTraspasos() {
     const [modalStockAbierto, setModalStockAbierto] = useState(false);
     const [refreshTable, setRefreshTable] = useState(0);
 
-    const {
-        aumentarStock,
-        traspasarMultiplesStocks,
-        traspasarStock,
-        loading,
-    } = useTraspasos();
+    const { aumentarStock, traspasarMultiplesStocks, traspasarStock, loading } = useTraspasos();
 
-    // Sucursal efectiva: la seleccionada en el contexto, o la del usuario
     const sucursalActual = useMemo(() => {
         if (sucursalSeleccionada) return sucursalSeleccionada;
         if (currentUser?.sucursal_id) {
@@ -43,11 +37,11 @@ export default function ControlTraspasos() {
     const puedeCrear = puede('traspasos.crear') || currentUser?.roles?.nombre === 'admin';
     const puedeAnular = puede('traspasos.anular') || currentUser?.roles?.nombre === 'admin';
 
-    const handleRecargar = () => setRefreshTable((prev) => prev + 1);
+    const handleRecargar = () => setRefreshTable(prev => prev + 1);
 
     const handleAgregarStock = async (datosStock) => {
         const resultado = await aumentarStock({
-            ...datosStock,
+            ...datosStock, // incluye producto, cantidad, lote, observaciones
             usuarioId: currentUser?.id,
             sucursalId: sucursalActual?.id,
         });
@@ -58,7 +52,7 @@ export default function ControlTraspasos() {
         return resultado;
     };
 
-    const handleTraspaso = async ({ producto, cantidad, sucursalDestinoId, observaciones }) => {
+    const handleTraspaso = async ({ producto, lote, cantidad, sucursalDestinoId, observaciones }) => {
         if (!currentUser?.id) return { success: false, error: 'No hay usuario logueado' };
         if (!sucursalActual?.id) return { success: false, error: 'No hay sucursal seleccionada' };
 
@@ -67,6 +61,7 @@ export default function ControlTraspasos() {
             sucursalOrigenId: sucursalActual.id,
             sucursalDestinoId,
             producto,
+            lote,
             cantidad,
             observaciones,
         });
@@ -82,14 +77,13 @@ export default function ControlTraspasos() {
         const result = await traspasarMultiplesStocks({
             usuarioId: currentUser.id,
             sucursalOrigenId: sucursalActual.id,
-            items,
+            items, // cada item ya trae producto, lote, cantidad, sucursalDestinoId, observaciones
         });
 
         if (result.success) handleRecargar();
         return result;
     };
 
-    // Loader mientras carga auth/sucursal/permisos
     if (permisosLoading || sucursalLoading || !currentUser) {
         return (
             <div className="min-h-[60vh] flex flex-col items-center justify-center">

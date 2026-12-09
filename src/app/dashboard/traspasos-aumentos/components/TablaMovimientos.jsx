@@ -55,7 +55,6 @@ export default function TablaMovimientos({
     const generarMesesDisponibles = async () => {
         try {
             if (!sucursalSeleccionada?.id) return;
-
             const { data, error } = await supabase
                 .from('movimientos')
                 .select('created_at')
@@ -63,7 +62,6 @@ export default function TablaMovimientos({
                 .in('tipo_movimiento', TIPOS_MOSTRAR)
                 .order('created_at', { ascending: true })
                 .limit(1);
-
             if (error) throw error;
 
             if (data && data.length > 0) {
@@ -72,7 +70,6 @@ export default function TablaMovimientos({
                 const meses = [];
                 let fecha = new Date(fechaPrimerMovimiento.getFullYear(), fechaPrimerMovimiento.getMonth(), 1);
                 const hoyMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-
                 while (fecha <= hoyMes) {
                     meses.push({
                         valor: `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`,
@@ -80,7 +77,6 @@ export default function TablaMovimientos({
                     });
                     fecha.setMonth(fecha.getMonth() + 1);
                 }
-
                 setMesesDisponibles(meses);
             } else {
                 const hoy = new Date();
@@ -108,7 +104,6 @@ export default function TablaMovimientos({
             const diaFormateado = fecha.toLocaleDateString('es-ES', {
                 weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
             });
-
             if (!grupos[diaKey]) {
                 grupos[diaKey] = {
                     fecha: diaKey,
@@ -120,7 +115,6 @@ export default function TablaMovimientos({
                     cantidadTraspasos: 0
                 };
             }
-
             grupos[diaKey].movimientos.push(mov);
             if (mov.tipo_movimiento === 'entrada_stock') {
                 grupos[diaKey].totalEntradas += mov.cantidad;
@@ -136,7 +130,6 @@ export default function TablaMovimientos({
     const cargarMovimientos = async () => {
         setLoading(true);
         setError(null);
-
         try {
             let query = supabase
                 .from('movimientos')
@@ -148,22 +141,14 @@ export default function TablaMovimientos({
                 .in('tipo_movimiento', TIPOS_MOSTRAR)
                 .order('created_at', { ascending: false });
 
-            if (sucursalSeleccionada?.id) {
-                query = query.eq('sucursal_id', sucursalSeleccionada.id);
-            }
+            if (sucursalSeleccionada?.id) query = query.eq('sucursal_id', sucursalSeleccionada.id);
 
             const primerDia = new Date(mesSeleccionado.getFullYear(), mesSeleccionado.getMonth(), 1);
             const ultimoDia = new Date(mesSeleccionado.getFullYear(), mesSeleccionado.getMonth() + 1, 0);
             const inicioStr = primerDia.toISOString().split('T')[0];
             const finStr = ultimoDia.toISOString().split('T')[0];
-
-            query = query
-                .gte('created_at', `${inicioStr}T00:00:00.000Z`)
-                .lte('created_at', `${finStr}T23:59:59.999Z`);
-
-            if (filtroTipo !== 'todos') {
-                query = query.eq('tipo_movimiento', filtroTipo);
-            }
+            query = query.gte('created_at', `${inicioStr}T00:00:00.000Z`).lte('created_at', `${finStr}T23:59:59.999Z`);
+            if (filtroTipo !== 'todos') query = query.eq('tipo_movimiento', filtroTipo);
             query = query.eq('estado', filtroEstado);
 
             const { data, error: fetchError } = await query;
@@ -197,6 +182,10 @@ export default function TablaMovimientos({
                 sucursal_origen_nombre: sucursalesMap.get(mov.datos?.sucursal_origen_id) || 'N/A',
                 tipo_traspaso: mov.datos?.tipo || null,
                 motivo: mov.datos?.motivo || null,
+                lote_id: mov.datos?.lote_id || null,
+                lote_codigo: mov.datos?.lote_codigo || null,
+                fecha_vencimiento: mov.datos?.fecha_vencimiento || null,
+                stock_nuevo: mov.datos?.stock_nuevo ?? null,
                 es_anulable: mov.estado === 'activo' && mov.tipo_movimiento !== 'anulacion'
             }));
 
@@ -204,12 +193,13 @@ export default function TablaMovimientos({
 
             const filtradosPorBusqueda = movimientosProcesados.filter(mov => {
                 if (!busqueda) return true;
-                const busquedaLower = busqueda.toLowerCase();
+                const b = busqueda.toLowerCase();
                 return (
-                    mov.producto_nombre?.toLowerCase().includes(busquedaLower) ||
-                    mov.producto_codigo?.toLowerCase().includes(busquedaLower) ||
-                    mov.usuarios?.nombre?.toLowerCase().includes(busquedaLower) ||
-                    mov.observaciones?.toLowerCase().includes(busquedaLower)
+                    mov.producto_nombre?.toLowerCase().includes(b) ||
+                    mov.producto_codigo?.toLowerCase().includes(b) ||
+                    mov.lote_codigo?.toLowerCase().includes(b) ||
+                    mov.usuarios?.nombre?.toLowerCase().includes(b) ||
+                    mov.observaciones?.toLowerCase().includes(b)
                 );
             });
 
@@ -223,7 +213,7 @@ export default function TablaMovimientos({
     };
 
     const handleAnularClick = (movimiento) => {
-        setModalAnulacion({ abierto: true, movimientoId: movimiento.id, movimiento: movimiento });
+        setModalAnulacion({ abierto: true, movimientoId: movimiento.id, movimiento });
     };
 
     const handleConfirmarAnulacion = async (motivo) => {
@@ -238,7 +228,6 @@ export default function TablaMovimientos({
                 usuarioId: currentUser?.id,
                 motivo: motivo.trim()
             });
-
             if (resultado.success) {
                 toast.success('✅ Movimiento anulado correctamente');
                 await cargarMovimientos();
@@ -269,10 +258,7 @@ export default function TablaMovimientos({
                     <div className="text-red-600 text-5xl mb-4">❌</div>
                     <p className="text-red-600 font-semibold">Error al cargar los movimientos</p>
                     <p className="text-emerald-700 text-sm mt-2">{error}</p>
-                    <button
-                        onClick={cargarMovimientos}
-                        className="mt-4 px-4 py-2 bg-emerald-700 text-emerald-50 rounded-lg hover:bg-emerald-600 transition-colors font-semibold"
-                    >
+                    <button onClick={cargarMovimientos} className="mt-4 px-4 py-2 bg-emerald-700 text-emerald-50 rounded-lg hover:bg-emerald-600 transition-colors font-semibold">
                         Reintentar
                     </button>
                 </div>
@@ -291,38 +277,31 @@ export default function TablaMovimientos({
                 <div className="flex-shrink-0 p-4 border-b border-emerald-200 bg-emerald-900">
                     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                         <div>
-                            <h2 className="text-lg font-bold text-emerald-50">
-                                Entradas y Traspasos
-                            </h2>
+                            <h2 className="text-lg font-bold text-emerald-50">Entradas y Traspasos</h2>
                             <p className="text-sm text-amber-400 mt-1 font-medium">
                                 {movimientosAgrupados.length} días con actividad · {movimientosAgrupados.reduce((sum, dia) => sum + dia.movimientos.length, 0)} movimientos
                             </p>
                         </div>
-
                         <div className="flex flex-col sm:flex-row items-center gap-3">
                             <div className="relative">
                                 <input
                                     type="text"
-                                    placeholder="Buscar producto, usuario..."
+                                    placeholder="Buscar producto, lote, usuario..."
                                     value={busqueda}
                                     onChange={(e) => setBusqueda(e.target.value)}
-                                    className="pl-10 pr-10 py-1.5 ring-1 ring-emerald-700 bg-emerald-800 text-emerald-50 placeholder-emerald-300 rounded-lg focus:ring-2 focus:ring-amber-400 w-62 text-sm"
+                                    className="pl-10 pr-10 py-1.5 ring-1 ring-emerald-700 bg-emerald-800 text-emerald-50 placeholder-emerald-300 rounded-lg focus:ring-2 focus:ring-amber-400 w-64 text-sm"
                                 />
                                 <svg className="absolute left-3 top-2 w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                                 </svg>
                                 {busqueda && (
-                                    <button
-                                        onClick={() => setBusqueda('')}
-                                        className="absolute right-3 top-2 text-emerald-300 hover:text-amber-300 transition-colors"
-                                    >
+                                    <button onClick={() => setBusqueda('')} className="absolute right-3 top-2 text-emerald-300 hover:text-amber-300 transition-colors">
                                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                                         </svg>
                                     </button>
                                 )}
                             </div>
-
                             <select
                                 value={filtroTipo}
                                 onChange={(e) => setFiltroTipo(e.target.value)}
@@ -332,13 +311,9 @@ export default function TablaMovimientos({
                                 <option value="entrada_stock">📥 Solo Entradas</option>
                                 <option value="traslado_sucursal">🔄 Solo Traspasos</option>
                             </select>
-
                             {mesesDisponibles.length > 0 && (
                                 <div className="flex items-center gap-1 bg-emerald-800 rounded-lg px-1 border border-emerald-700">
-                                    <button
-                                        onClick={mesAnterior}
-                                        className="p-1 text-emerald-200 hover:text-amber-300 hover:bg-emerald-700 rounded transition-colors"
-                                    >
+                                    <button onClick={mesAnterior} className="p-1 text-emerald-200 hover:text-amber-300 hover:bg-emerald-700 rounded transition-colors">
                                         <ChevronLeft className="w-4 h-4" />
                                     </button>
                                     <div className="relative">
@@ -351,50 +326,35 @@ export default function TablaMovimientos({
                                             className="appearance-none bg-emerald-800 text-emerald-50 text-sm rounded-lg px-3 py-1.5 pr-8 focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-pointer"
                                         >
                                             {mesesDisponibles.map((mes) => (
-                                                <option key={mes.valor} value={mes.valor}>
-                                                    {mes.nombre}
-                                                </option>
+                                                <option key={mes.valor} value={mes.valor}>{mes.nombre}</option>
                                             ))}
                                         </select>
                                         <Calendar className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-amber-400 pointer-events-none" />
                                     </div>
-                                    <button
-                                        onClick={mesSiguiente}
-                                        disabled={esMesActual()}
-                                        className="p-1 text-emerald-200 hover:text-amber-300 hover:bg-emerald-700 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                                    >
+                                    <button onClick={mesSiguiente} disabled={esMesActual()} className="p-1 text-emerald-200 hover:text-amber-300 hover:bg-emerald-700 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                                         <ChevronRight className="w-4 h-4" />
                                     </button>
                                 </div>
                             )}
-
                             <div className="flex items-center gap-1 bg-emerald-800 rounded-lg p-0.5 border border-emerald-700">
                                 <button
                                     onClick={() => setFiltroEstado('activo')}
-                                    className={`px-3 py-1 rounded-md text-sm font-medium transition-all flex items-center gap-1 ${filtroEstado === 'activo'
-                                        ? 'bg-amber-400 text-emerald-950 shadow-sm'
-                                        : 'text-emerald-200 hover:text-emerald-50'
-                                        }`}
+                                    className={`px-3 py-1 rounded-md text-sm font-medium transition-all flex items-center gap-1 ${filtroEstado === 'activo' ? 'bg-amber-400 text-emerald-950 shadow-sm' : 'text-emerald-200 hover:text-emerald-50'}`}
                                 >
-                                    <span>✅</span>
-                                    <span>Activo</span>
+                                    <span>✅</span><span>Activo</span>
                                 </button>
                                 <button
                                     onClick={() => setFiltroEstado('anulado')}
-                                    className={`px-3 py-1 rounded-md text-sm font-medium transition-all flex items-center gap-1 ${filtroEstado === 'anulado'
-                                        ? 'bg-red-400 text-red-950 shadow-sm'
-                                        : 'text-emerald-200 hover:text-emerald-50'
-                                        }`}
+                                    className={`px-3 py-1 rounded-md text-sm font-medium transition-all flex items-center gap-1 ${filtroEstado === 'anulado' ? 'bg-red-400 text-red-950 shadow-sm' : 'text-emerald-200 hover:text-emerald-50'}`}
                                 >
-                                    <span>🚫</span>
-                                    <span>Anulado</span>
+                                    <span>🚫</span><span>Anulado</span>
                                 </button>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Lista agrupada */}
+                {/* Lista agrupada por día (con expandido de día) */}
                 <div className="flex-1 overflow-y-auto min-h-0">
                     <div className="divide-y divide-emerald-200">
                         {movimientosAgrupados.length === 0 ? (
@@ -407,61 +367,41 @@ export default function TablaMovimientos({
                                     <p className="text-sm">
                                         {filtroEstado === 'activo' ? 'No hay entradas o traspasos activos' : 'No hay entradas o traspasos anulados'}
                                     </p>
-                                    {busqueda && (
-                                        <button
-                                            onClick={() => setBusqueda('')}
-                                            className="mt-4 px-4 py-2 text-emerald-700 hover:text-emerald-900 text-sm font-medium"
-                                        >
-                                            Limpiar búsqueda
-                                        </button>
-                                    )}
                                 </div>
                             </div>
                         ) : (
                             movimientosAgrupados.map((dia) => (
                                 <div key={dia.fecha} className="bg-white">
+                                    {/* Header del día (expandible) */}
                                     <button
                                         onClick={() => setDiasExpandidos(prev => ({ ...prev, [dia.fecha]: !prev[dia.fecha] }))}
                                         className="w-full px-6 py-3 bg-emerald-50 hover:bg-emerald-100 transition-colors flex items-center justify-between"
                                     >
                                         <div className="flex items-center gap-3">
-                                            <span className="text-xl">
-                                                {diasExpandidos[dia.fecha] ? '📅 ▼' : '📅 ▶'}
-                                            </span>
+                                            <span className="text-xl">{diasExpandidos[dia.fecha] ? '📅 ▼' : '📅 ▶'}</span>
                                             <div className="text-left">
-                                                <h3 className="font-semibold text-emerald-950 capitalize">
-                                                    {dia.fechaFormateada}
-                                                </h3>
+                                                <h3 className="font-semibold text-emerald-950 capitalize">{dia.fechaFormateada}</h3>
                                                 <div className="flex gap-2 mt-1">
                                                     {dia.cantidadEntradas > 0 && (
                                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-200 text-emerald-800">
-                                                            <span>📥</span>
-                                                            <span>{dia.cantidadEntradas} entrada{dia.cantidadEntradas !== 1 ? 's' : ''}</span>
+                                                            <span>📥</span><span>{dia.cantidadEntradas} entrada{dia.cantidadEntradas !== 1 ? 's' : ''}</span>
                                                         </span>
                                                     )}
                                                     {dia.cantidadTraspasos > 0 && (
                                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-200 text-amber-900">
-                                                            <span>🔄</span>
-                                                            <span>{dia.cantidadTraspasos} traspaso{dia.cantidadTraspasos !== 1 ? 's' : ''}</span>
+                                                            <span>🔄</span><span>{dia.cantidadTraspasos} traspaso{dia.cantidadTraspasos !== 1 ? 's' : ''}</span>
                                                         </span>
                                                     )}
                                                 </div>
                                             </div>
                                         </div>
                                         <div className="flex gap-4 text-sm">
-                                            {dia.totalEntradas > 0 && (
-                                                <span className="text-emerald-700 font-semibold">
-                                                    📥 +{dia.totalEntradas}
-                                                </span>
-                                            )}
-                                            {dia.totalTraspasos > 0 && (
-                                                <span className="text-amber-700 font-semibold">
-                                                    🔄 {dia.totalTraspasos}
-                                                </span>
-                                            )}
+                                            {dia.totalEntradas > 0 && <span className="text-emerald-700 font-semibold">📥 +{dia.totalEntradas}</span>}
+                                            {dia.totalTraspasos > 0 && <span className="text-amber-700 font-semibold">🔄 {dia.totalTraspasos}</span>}
                                         </div>
                                     </button>
 
+                                    {/* Tabla completa de movimientos del día */}
                                     <AnimatePresence>
                                         {diasExpandidos[dia.fecha] && (
                                             <motion.div
@@ -478,11 +418,11 @@ export default function TablaMovimientos({
                                                                 <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Hora</th>
                                                                 <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Tipo</th>
                                                                 <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Producto</th>
-                                                                <th className="px-4 py-2 text-center text-xs font-medium uppercase tracking-wider">Cantidad</th>
+                                                                <th className="px-4 py-2 text-center text-xs font-medium uppercase tracking-wider">Cant.</th>
                                                                 <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Usuario</th>
                                                                 <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Sucursal</th>
-                                                                <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Obs.</th>
-                                                                <th className="px-4 py-2 text-center text-xs font-medium uppercase tracking-wider">Acciones</th>
+                                                                <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wider">Obs. / Lote</th>
+                                                                <th className="px-4 py-2 text-center text-xs font-medium uppercase tracking-wider">Acc.</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody className="bg-white divide-y divide-emerald-100">
@@ -490,9 +430,7 @@ export default function TablaMovimientos({
                                                                 const tipoInfo = getTipoMovimientoInfo(movimiento.tipo_movimiento, movimiento.tipo_traspaso);
                                                                 const esAnulado = movimiento.estado === 'anulado';
                                                                 const esAnulable = movimiento.es_anulable && !esAnulado;
-                                                                const hora = new Date(movimiento.fecha_movimiento).toLocaleTimeString('es-ES', {
-                                                                    hour: '2-digit', minute: '2-digit'
-                                                                });
+                                                                const hora = new Date(movimiento.fecha_movimiento).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 
                                                                 return (
                                                                     <motion.tr
@@ -502,7 +440,7 @@ export default function TablaMovimientos({
                                                                         transition={{ delay: idx * 0.05 }}
                                                                         className={`hover:bg-amber-50/50 transition-colors ${esAnulado ? 'bg-gray-50 opacity-75' : ''}`}
                                                                     >
-                                                                        <td className="px-4 py-3 whitespace-nowrap text-xs text-emerald-700">{hora}</td>
+                                                                        <td className="px-4 py-3 whitespace-nowrap text-xs text-emerald-700 font-mono">{hora}</td>
                                                                         <td className="px-4 py-3 whitespace-nowrap">
                                                                             <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${tipoInfo.color}`}>
                                                                                 <span>{tipoInfo.icono}</span>
@@ -510,14 +448,10 @@ export default function TablaMovimientos({
                                                                             </span>
                                                                         </td>
                                                                         <td className="px-4 py-3 whitespace-nowrap">
-                                                                            <div>
-                                                                                <div className={`text-sm font-medium ${esAnulado ? 'text-emerald-500 line-through' : 'text-emerald-950'}`}>
-                                                                                    {movimiento.producto_nombre}
-                                                                                </div>
-                                                                                <div className="text-xs text-emerald-600">
-                                                                                    Cód: {movimiento.producto_codigo}
-                                                                                </div>
+                                                                            <div className={`text-sm font-medium ${esAnulado ? 'text-emerald-500 line-through' : 'text-emerald-950'}`}>
+                                                                                {movimiento.producto_nombre}
                                                                             </div>
+                                                                            <div className="text-xs text-emerald-600">Cód: {movimiento.producto_codigo}</div>
                                                                         </td>
                                                                         <td className="px-4 py-3 whitespace-nowrap text-center">
                                                                             <div className={`text-sm font-semibold ${movimiento.tipo_movimiento === 'entrada_stock' ? 'text-emerald-600' : 'text-amber-600'} ${esAnulado ? 'line-through' : ''}`}>
@@ -528,25 +462,28 @@ export default function TablaMovimientos({
                                                                             {movimiento.usuarios?.nombre || 'Sistema'}
                                                                         </td>
                                                                         <td className="px-4 py-3 whitespace-nowrap text-sm">
-                                                                            <div>
-                                                                                <div className="text-emerald-900">
-                                                                                    {movimiento.sucursales?.nombre || 'N/A'}
-                                                                                </div>
-                                                                                {movimiento.tipo_movimiento === 'traslado_sucursal' && movimiento.tipo_traspaso === 'salida_traspaso' && (
-                                                                                    <div className="text-xs text-amber-600">
-                                                                                        → Destino: {movimiento.sucursal_destino_nombre}
-                                                                                    </div>
-                                                                                )}
-                                                                                {movimiento.tipo_movimiento === 'traslado_sucursal' && movimiento.tipo_traspaso === 'entrada_traspaso' && (
-                                                                                    <div className="text-xs text-amber-600">
-                                                                                        ← Origen: {movimiento.sucursal_origen_nombre}
-                                                                                    </div>
-                                                                                )}
-                                                                            </div>
+                                                                            <div className="text-emerald-900">{movimiento.sucursales?.nombre || 'N/A'}</div>
+                                                                            {movimiento.tipo_movimiento === 'traslado_sucursal' && movimiento.tipo_traspaso === 'salida_traspaso' && (
+                                                                                <div className="text-xs text-amber-600">→ Destino: {movimiento.sucursal_destino_nombre}</div>
+                                                                            )}
+                                                                            {movimiento.tipo_movimiento === 'traslado_sucursal' && movimiento.tipo_traspaso === 'entrada_traspaso' && (
+                                                                                <div className="text-xs text-amber-600">← Origen: {movimiento.sucursal_origen_nombre}</div>
+                                                                            )}
                                                                         </td>
-                                                                        <td className="px-4 py-3 text-sm text-emerald-600 max-w-xs truncate" title={movimiento.observaciones}>
-                                                                            {movimiento.observaciones?.substring(0, 30) || '-'}
-                                                                            {movimiento.observaciones?.length > 30 && '...'}
+                                                                        <td className="px-4 py-3 text-sm text-emerald-600 max-w-xs">
+                                                                            {movimiento.lote_codigo && (
+                                                                                <span className="inline-block text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-mono mb-0.5">
+                                                                                    {movimiento.lote_codigo}
+                                                                                </span>
+                                                                            )}
+                                                                            {movimiento.fecha_vencimiento && (
+                                                                                <div className="text-[10px] text-amber-700">Vence: {movimiento.fecha_vencimiento}</div>
+                                                                            )}
+                                                                            {movimiento.observaciones && (
+                                                                                <div className="text-xs truncate">
+                                                                                    {movimiento.observaciones}
+                                                                                </div>
+                                                                            )}
                                                                         </td>
                                                                         <td className="px-4 py-3 whitespace-nowrap text-center">
                                                                             {esAnulable && (
@@ -554,22 +491,15 @@ export default function TablaMovimientos({
                                                                                     onClick={() => handleAnularClick(movimiento)}
                                                                                     disabled={anulando === movimiento.id || !puedeAnular}
                                                                                     className={`
-                                                                                        inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium 
-                                                                                        transition-colors
-                                                                                        ${puedeAnular
-                                                                                            ? 'bg-red-100 text-red-700 hover:bg-red-200'
-                                                                                            : 'bg-emerald-100 text-emerald-400 cursor-not-allowed'
-                                                                                        }
+                                                                                        inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium transition-colors
+                                                                                        ${puedeAnular ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-emerald-100 text-emerald-400 cursor-not-allowed'}
                                                                                         ${anulando === movimiento.id ? 'opacity-50' : ''}
                                                                                     `}
                                                                                 >
                                                                                     {anulando === movimiento.id ? (
                                                                                         <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-red-700"></div>
                                                                                     ) : (
-                                                                                        <>
-                                                                                            <span>🚫</span>
-                                                                                            <span>Anular</span>
-                                                                                        </>
+                                                                                        <><span>🚫</span><span>Anular</span></>
                                                                                     )}
                                                                                 </button>
                                                                             )}
@@ -628,16 +558,10 @@ export default function TablaMovimientos({
 
 const getTipoMovimientoInfo = (tipo, tipoTraspaso = null) => {
     const tipos = {
-        'entrada_stock': {
-            color: 'bg-emerald-100 text-emerald-800',
-            icono: '📥',
-            texto: 'Entrada de Stock'
-        },
+        'entrada_stock': { color: 'bg-emerald-100 text-emerald-800', icono: '📥', texto: 'Entrada' },
         'traslado_sucursal': {
-            color: 'bg-amber-100 text-amber-800',
-            icono: '🔄',
-            texto: tipoTraspaso === 'salida_traspaso' ? 'Traspaso (Envío)' :
-                tipoTraspaso === 'entrada_traspaso' ? 'Traspaso (Recepción)' : 'Traspaso'
+            color: 'bg-amber-100 text-amber-800', icono: '🔄',
+            texto: tipoTraspaso === 'salida_traspaso' ? 'Traspaso →' : tipoTraspaso === 'entrada_traspaso' ? 'Traspaso ←' : 'Traspaso'
         }
     };
     return tipos[tipo] || { color: 'bg-emerald-100 text-emerald-800', icono: '📋', texto: tipo };
@@ -645,51 +569,37 @@ const getTipoMovimientoInfo = (tipo, tipoTraspaso = null) => {
 
 function ModalConfirmarAnulacion({ movimiento, onConfirmar, onCerrar, loading }) {
     const [motivo, setMotivo] = useState('');
-
-    const tipoTexto = {
-        'entrada_stock': 'entrada de stock',
-        'traslado_sucursal': 'traspaso'
-    }[movimiento?.tipo_movimiento] || 'este movimiento';
+    const tipoTexto = { 'entrada_stock': 'entrada de stock', 'traslado_sucursal': 'traspaso' }[movimiento?.tipo_movimiento] || 'este movimiento';
 
     return (
         <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="fixed inset-0 bg-emerald-950/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
             onClick={onCerrar}
         >
             <motion.div
-                initial={{ scale: 0.95, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.95, opacity: 0 }}
+                initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
                 onClick={(e) => e.stopPropagation()}
                 className="bg-white rounded-xl shadow-xl max-w-md w-full overflow-hidden border border-emerald-200"
             >
                 <div className="p-6">
                     <div className="flex items-center gap-3 mb-4">
-                        <div className="p-2 bg-red-100 rounded-full">
-                            <span className="text-2xl">🚫</span>
-                        </div>
+                        <div className="p-2 bg-red-100 rounded-full"><span className="text-2xl">🚫</span></div>
                         <div>
                             <h3 className="text-lg font-bold text-emerald-950">Confirmar Anulación</h3>
-                            <p className="text-sm text-emerald-600">
-                                {movimiento?.producto_nombre} - {movimiento?.cantidad} unidades
-                            </p>
+                            <p className="text-sm text-emerald-600">{movimiento?.producto_nombre} - {movimiento?.cantidad} unidades</p>
+                            {movimiento?.lote_codigo && (
+                                <p className="text-xs text-emerald-500 mt-0.5">Lote: {movimiento.lote_codigo}</p>
+                            )}
                         </div>
                     </div>
-
                     <div className="mb-4 p-3 bg-amber-50 rounded-lg border border-amber-200">
                         <p className="text-sm text-amber-800">
-                            ⚠️ Esta acción revertirá completamente la {tipoTexto} realizada.
-                            El stock volverá a su estado anterior.
+                            ⚠️ Esta acción revertirá completamente la {tipoTexto} realizada. El stock del lote volverá a su estado anterior.
                         </p>
                     </div>
-
                     <div className="mb-4">
-                        <label className="block text-sm font-medium text-emerald-900 mb-2">
-                            Motivo de la anulación *
-                        </label>
+                        <label className="block text-sm font-medium text-emerald-900 mb-2">Motivo de la anulación *</label>
                         <textarea
                             value={motivo}
                             onChange={(e) => setMotivo(e.target.value)}
@@ -699,12 +609,8 @@ function ModalConfirmarAnulacion({ movimiento, onConfirmar, onCerrar, loading })
                             required
                         />
                     </div>
-
                     <div className="flex gap-3">
-                        <button
-                            onClick={onCerrar}
-                            className="flex-1 px-4 py-2 border border-emerald-300 rounded-lg text-emerald-800 hover:bg-emerald-50 transition-colors font-semibold"
-                        >
+                        <button onClick={onCerrar} className="flex-1 px-4 py-2 border border-emerald-300 rounded-lg text-emerald-800 hover:bg-emerald-50 transition-colors font-semibold">
                             Cancelar
                         </button>
                         <button

@@ -24,7 +24,6 @@ import {
 } from '@heroicons/react/24/outline';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { usePermisos } from '@/hooks/usePermisos';
-import { parsearFechaVencimiento, formatearFechaVencimiento } from '@/utils/fechasProducto';
 
 export default function ModalEditarProducto({
     producto,
@@ -42,9 +41,7 @@ export default function ModalEditarProducto({
         categoria_id: '',
         precio: '',
         precio_mayorista: '',
-        fecha_vencimiento: '',
         costo: '',
-        stock_inicial: 0,
         stock_minimo: 0,
         stock_actual: 0,
         sucursal_id: '',
@@ -57,7 +54,6 @@ export default function ModalEditarProducto({
 
     const currentUser = useCurrentUser();
     const { puede } = usePermisos();
-    const puedePrecios = puede('productos.precios');
 
     const validarFormatoCodigo = (codigo) => {
         const codigoTrimmed = codigo.trim();
@@ -159,9 +155,7 @@ export default function ModalEditarProducto({
                 categoria_id: producto.categoria_id || '',
                 precio: producto.precio?.toString() || '',
                 precio_mayorista: producto.precio_mayorista?.toString() || '',
-                fecha_vencimiento: formatearFechaVencimiento(producto.fecha_vencimiento) || '',
                 costo: producto.costo?.toString() || '',
-                stock_inicial: producto.stock_inicial || 0,
                 stock_minimo: producto.stock_minimo || 0,
                 stock_actual: producto.stock_actual || 0,
                 sucursal_id: producto.sucursal_id || '',
@@ -230,32 +224,11 @@ export default function ModalEditarProducto({
             return;
         }
 
-        const fechaISO = formData.fecha_vencimiento
-            ? parsearFechaVencimiento(formData.fecha_vencimiento)
-            : null;
-
-        if (formData.fecha_vencimiento && !fechaISO) {
-            setErrors({ fecha_vencimiento: 'Formato inválido. Usa DD-MM-YYYY (ej. 24-12-2027)' });
-            return;
-        }
-
-        if (fechaISO && !puedePrecios) {
-            const hoy = new Date();
-            hoy.setHours(0, 0, 0, 0);
-            const fv = new Date(fechaISO + 'T00:00:00');
-            if (fv < hoy) {
-                setErrors({ fecha_vencimiento: 'Solo usuarios con permiso de precios pueden registrar fechas pasadas' });
-                return;
-            }
-        }
-
         const datosParaEnviar = {
             ...formData,
             precio: parseFloat(formData.precio) || 0,
             precio_mayorista: formData.precio_mayorista !== '' ? parseFloat(formData.precio_mayorista) : null,
-            fecha_vencimiento: fechaISO,
             costo: formData.costo ? parseFloat(formData.costo) : null,
-            stock_inicial: parseInt(formData.stock_inicial) || 0,
             stock_minimo: parseInt(formData.stock_minimo) || 0,
             stock_actual: parseInt(formData.stock_actual) || 0
         };
@@ -649,45 +622,6 @@ export default function ModalEditarProducto({
                                 )}
                             </motion.div>
 
-                            {/* Fecha de Vencimiento */}
-                            <motion.div variants={itemVariants} className="space-y-2">
-                                <label className="block text-sm font-semibold text-gray-700 flex items-center">
-                                    <svg className="h-4 w-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                    </svg>
-                                    Fecha de Vencimiento
-                                    <span className="ml-1 text-xs text-gray-500">(opcional)</span>
-                                </label>
-                                <motion.input
-                                    whileFocus="focus"
-                                    variants={inputFocusVariants}
-                                    type="text"
-                                    name="fecha_vencimiento"
-                                    value={formData.fecha_vencimiento}
-                                    onChange={(e) => {
-                                        let value = e.target.value.replace(/[^0-9./-]/g, '');
-                                        handleChange({ target: { name: 'fecha_vencimiento', value } });
-                                    }}
-                                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all duration-200 ${errors.fecha_vencimiento
-                                        ? 'border-red-300 bg-red-50 text-red-900'
-                                        : 'border-gray-300 bg-gray-50 text-gray-900'
-                                        }`}
-                                    placeholder="DD-MM-YYYY (ej. 24-12-2027)"
-                                />
-                                <p className="text-xs text-gray-500 flex items-center mt-1">
-                                    <InformationCircleIcon className="h-3 w-3 mr-1" />
-                                    {puedePrecios
-                                        ? 'Puede usar fechas pasadas o futuras'
-                                        : 'Solo fechas futuras (a partir de hoy)'}
-                                </p>
-                                {errors.fecha_vencimiento && (
-                                    <p className="text-red-500 text-sm mt-1 flex items-center">
-                                        <ExclamationCircleIcon className="h-3 w-3 mr-1" />
-                                        {errors.fecha_vencimiento}
-                                    </p>
-                                )}
-                            </motion.div>
-
                             {/* Costo */}
                             <motion.div variants={itemVariants} className="space-y-2">
                                 <label className="block text-sm font-semibold text-gray-700 flex items-center">
@@ -770,6 +704,7 @@ export default function ModalEditarProducto({
                                     </div>
                                 </motion.div>
                             </motion.div>
+
                             {/* Stock Mínimo */}
                             <motion.div variants={itemVariants} className="space-y-2">
                                 <label className="block text-sm font-semibold text-gray-700 flex items-center">

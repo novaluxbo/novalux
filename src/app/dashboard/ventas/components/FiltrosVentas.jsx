@@ -1,9 +1,7 @@
 // src/app/dashboard/ventas/components/FiltrosVentas.jsx
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Download, Filter, RotateCcw, Loader2 } from 'lucide-react';
-import toast from 'react-hot-toast';
-import * as XLSX from 'xlsx';
+import { ChevronLeft, ChevronRight, Filter, RotateCcw } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 const supabase = createClient()
@@ -29,12 +27,10 @@ export default function FiltrosVentas({
     filtros,
     setFiltros,
     resetFiltros,
-    onExportar,
     totales,
 }) {
     const [categorias, setCategorias] = useState([]);
     const [vendedores, setVendedores] = useState([]);
-    const [exportando, setExportando] = useState(false);
 
     const [mesActual, setMesActual] = useState(() => {
         const hoy = new Date();
@@ -60,13 +56,11 @@ export default function FiltrosVentas({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // ✅ Solo notifica al padre. El estado local lo maneja el caller.
     const aplicarMes = (anio, mesIdx) => {
         const rango = rangoMesUTC(anio, mesIdx);
         setFiltros({ ...rango });
     };
 
-    // ✅ Fuera del updater: no hay setState del padre dentro de un updater
     const irMesAnterior = () => {
         const nuevo = mesActual.mes === 0
             ? { anio: mesActual.anio - 1, mes: 11 }
@@ -88,8 +82,6 @@ export default function FiltrosVentas({
         return mesActual.anio === hoy.getFullYear() && mesActual.mes === hoy.getMonth();
     })();
 
-    // ...resto igual (hayFiltros, mostrarSoloActivas, toggleActivas, onExportarClick, JSX)
-
     const hayFiltros = useMemo(() => {
         return !!(
             filtros.texto ||
@@ -98,7 +90,6 @@ export default function FiltrosVentas({
             filtros.clienteId ||
             filtros.tipoCliente ||
             filtros.metodoPago ||
-            filtros.depositado ||
             filtros.estado !== 'activa'
         );
     }, [filtros]);
@@ -106,55 +97,6 @@ export default function FiltrosVentas({
     const mostrarSoloActivas = filtros.estado === 'activa';
     const toggleActivas = () => {
         setFiltros({ estado: mostrarSoloActivas ? '' : 'activa' });
-    };
-
-    const onExportarClick = async () => {
-        try {
-            setExportando(true);
-            const data = await onExportar();
-            if (!data?.length) {
-                toast.error('No hay ventas para exportar con los filtros actuales');
-                return;
-            }
-            const filas = data.map((v, i) => ({
-                'N°': i + 1,
-                'Fecha': new Date(v.fecha_venta).toLocaleString('es-BO'),
-                'Código prod.': v.codigo_producto,
-                'Producto': v.nombre_producto,
-                'Categoría': v.categoria_nombre || '',
-                'Cantidad': v.cantidad,
-                'Precio unit.': Number(v.precio_unitario).toFixed(2),
-                'Bruto': Number(v.monto_bruto).toFixed(2),
-                'Descuento': Number(v.descuento_venta).toFixed(2),
-                'Total': Number(v.monto_total).toFixed(2),
-                'Cliente': v.nombre_cliente,
-                'Código cliente': v.codigo_cliente || '',
-                'Tipo': v.tipo_cliente,
-                'Método': v.metodo_pago,
-                'Depositado': v.depositado ? 'Sí' : 'No',
-                'Estado': v.estado,
-                'Motivo anulación': v.motivo_anulacion || '',
-                'Nota': v.nota_individual || '',
-                'Comprobante': v.comprobante_url || '',
-            }));
-            const wb = XLSX.utils.book_new();
-            const ws = XLSX.utils.json_to_sheet(filas);
-            ws['!cols'] = [
-                { wch: 5 }, { wch: 18 }, { wch: 12 }, { wch: 30 }, { wch: 15 },
-                { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 },
-                { wch: 25 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 10 },
-                { wch: 10 }, { wch: 25 }, { wch: 30 }, { wch: 40 },
-            ];
-            XLSX.utils.book_append_sheet(wb, ws, 'Ventas');
-            const hoy = new Date().toISOString().slice(0, 10);
-            XLSX.writeFile(wb, `Ventas_${hoy}.xlsx`);
-            toast.success('Excel descargado');
-        } catch (err) {
-            console.error(err);
-            toast.error('Error al exportar: ' + err.message);
-        } finally {
-            setExportando(false);
-        }
     };
 
     return (
@@ -169,7 +111,7 @@ export default function FiltrosVentas({
                     <span className="text-xs font-medium text-emerald-300">Filtros</span>
                 </div>
 
-                {/* ===== Selector de mes tipo ‹ mes › ===== */}
+                {/* Selector de mes */}
                 <div className="flex items-center gap-1 bg-emerald-800 border border-emerald-700 rounded-lg px-1">
                     <button
                         onClick={irMesAnterior}
@@ -189,7 +131,7 @@ export default function FiltrosVentas({
                     </button>
                 </div>
 
-                {/* ===== Buscador ===== */}
+                {/* Buscador */}
                 <input
                     type="text"
                     placeholder="Producto / cliente..."
@@ -230,46 +172,18 @@ export default function FiltrosVentas({
                     <option value="Mayorista">Mayorista</option>
                 </select>
 
-                {/* <select
-                    value={filtros.metodoPago}
-                    onChange={(e) => setFiltros({ metodoPago: e.target.value })}
-                    className={inputClass}
-                >
-                    <option value="">Método pago</option>
-                    <option value="efectivo">Efectivo</option>
-                    <option value="transferencia">Transferencia</option>
-                </select> */}
-
-                <select
-                    value={filtros.depositado}
-                    onChange={(e) => setFiltros({ depositado: e.target.value })}
-                    className={inputClass}
-                >
-                    <option value="">Depósito (todos)</option>
-                    <option value="true">Depositado</option>
-                    <option value="false">No depositado</option>
-                </select>
+                {/* Botón Limpiar: aparece solo si hay filtros activos */}
+                {hayFiltros && (
+                    <button
+                        onClick={resetFiltros}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs bg-red-950 border border-red-800 text-red-300 rounded-lg hover:bg-red-900 transition-colors"
+                    >
+                        <RotateCcw className="w-3 h-3" />
+                        Limpiar
+                    </button>
+                )}
 
                 <div className="ml-auto flex items-center gap-2">
-                    {hayFiltros && (
-                        <button
-                            onClick={resetFiltros}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs bg-red-950 border border-red-800 text-red-300 rounded-lg hover:bg-red-900 transition-colors"
-                        >
-                            <RotateCcw className="w-3 h-3" />
-                            Limpiar
-                        </button>
-                    )}
-                    <button
-                        onClick={onExportarClick}
-                        disabled={exportando}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs bg-emerald-700 border border-emerald-600 text-emerald-50 rounded-lg hover:bg-emerald-600 disabled:opacity-50 transition-colors"
-                    >
-                        {exportando ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                        Exportar
-                    </button>
-
-                    {/* ===== Switch: Mostrar activas (por defecto ON) ===== */}
                     <label className="flex items-center gap-1.5 cursor-pointer select-none pl-2 border-l border-emerald-700">
                         <input
                             type="checkbox"

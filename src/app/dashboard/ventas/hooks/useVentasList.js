@@ -28,7 +28,8 @@ const SELECT_COLS = `
     vendedor_id, sucursal_id,
     metodo_pago, comprobante_url, depositado,
     nota_individual, estado,
-    motivo_anulacion, fecha_anulacion, usuario_anulacion
+    motivo_anulacion, fecha_anulacion, usuario_anulacion,
+    vendedor:vendedor_id ( id, nombre )
 `;
 
 // Aplica filtros "blandos" en cliente. NO incluye fecha ni sucursal.

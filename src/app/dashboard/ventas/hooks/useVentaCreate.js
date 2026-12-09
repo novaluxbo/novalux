@@ -15,11 +15,10 @@ export function useVentaCreate({ currentUser } = {}) {
         metodoPago,
         comprobanteUrl,
         notaCabecera,
-        sucursalId, // ✅ nuevo: sucursal efectiva (seleccionada para admin)
+        sucursalId,
     }) => {
         if (!currentUser?.id) throw new Error('No hay usuario autenticado');
 
-        // ✅ Usar sucursalId si viene, si no la del usuario
         const sucursalEfectiva = sucursalId || currentUser?.sucursal_id;
         if (!sucursalEfectiva) {
             setCreando(false);
@@ -44,12 +43,13 @@ export function useVentaCreate({ currentUser } = {}) {
             cantidadesPorProducto.set(pid, (cantidadesPorProducto.get(pid) || 0) + cant);
         }
 
-        // 2) Validar stock antes de insertar
+        // 2) Validar stock antes de insertar (suma de todos los lotes del producto)
         const productoIds = [...cantidadesPorProducto.keys()];
         const { data: stocks, error: stockErr } = await supabase
             .from('productos_stock')
             .select('producto_id, stock_actual')
             .eq('sucursal_id', sucursalEfectiva)
+            .eq('activo', true)
             .in('producto_id', productoIds);
 
         if (stockErr) {
@@ -57,7 +57,11 @@ export function useVentaCreate({ currentUser } = {}) {
             return { success: false, error: 'Error consultando stock' };
         }
 
-        const stockMap = new Map((stocks || []).map(s => [s.producto_id, s.stock_actual]));
+        // Sumar stock de todos los lotes por producto
+        const stockMap = new Map();
+        for (const s of stocks || []) {
+            stockMap.set(s.producto_id, (stockMap.get(s.producto_id) || 0) + (s.stock_actual || 0));
+        }
 
         for (const [pid, cantNecesaria] of cantidadesPorProducto.entries()) {
             const stockDisponible = stockMap.get(pid) ?? 0;
@@ -107,7 +111,7 @@ export function useVentaCreate({ currentUser } = {}) {
                     descuento_venta: descuentoLinea,
                     monto_total: montoTotal,
                     vendedor_id: currentUser.id,
-                    sucursal_id: sucursalEfectiva, // ✅ sucursal efectiva
+                    sucursal_id: sucursalEfectiva,
                     metodo_pago: metodoPago,
                     comprobante_url: comprobanteUrl || null,
                     depositado: false,
@@ -133,10 +137,10 @@ export function useVentaCreate({ currentUser } = {}) {
 
             if (err) throw err;
 
-            // 4) Descontar stock atómicamente
+            // 4) Descontar stock por lotes (FEFO)
             const erroresStock = [];
             for (const [pid, cant] of cantidadesPorProducto.entries()) {
-                const { data: ok, error: rpcErr } = await supabase.rpc('descontar_stock', {
+                const { data: ok, error: rpcErr } = await supabase.rpc('descontar_stock_fefo', {
                     p_producto_id: pid,
                     p_sucursal_id: sucursalEfectiva,
                     p_cantidad: cant,
@@ -147,11 +151,11 @@ export function useVentaCreate({ currentUser } = {}) {
             }
 
             if (erroresStock.length > 0) {
-                // Rollback manual
+                // Rollback manual: devolver stock de los que sí se descontaron
                 for (const [pid, cant] of cantidadesPorProducto.entries()) {
                     const yaFallo = erroresStock.some(e => e.producto_id === pid);
                     if (!yaFallo) {
-                        await supabase.rpc('devolver_stock', {
+                        await supabase.rpc('devolver_stock_fefo', {
                             p_producto_id: pid,
                             p_sucursal_id: sucursalEfectiva,
                             p_cantidad: cant,

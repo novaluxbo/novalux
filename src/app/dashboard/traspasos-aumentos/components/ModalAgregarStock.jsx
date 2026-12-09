@@ -1,4 +1,4 @@
-// components/ModalAgregarStock.jsx
+// src/app/dashboard/traspasos-aumentos/components/ModalAgregarStock.jsx
 'use client';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -19,6 +19,7 @@ export default function ModalAgregarStock({
     const [carrito, setCarrito] = useState([]);
     const [formProducto, setFormProducto] = useState({
         cantidad: 1,
+        fecha_vencimiento: "",
         observaciones: ""
     });
     const [creando, setCreando] = useState(false);
@@ -31,44 +32,23 @@ export default function ModalAgregarStock({
 
     const [productos, setProductos] = useState([]);
     const [cargandoProductos, setCargandoProductos] = useState(false);
-    const [stocksProductos, setStocksProductos] = useState({});
 
     useEffect(() => {
         if (abierto && sucursalActual) {
-            cargarProductosConStock();
+            cargarProductos();
         }
     }, [abierto, sucursalActual]);
 
-    const cargarProductosConStock = async () => {
+    const cargarProductos = async () => {
         setCargandoProductos(true);
         try {
-            const { data: productosData, error: productosError } = await supabase
+            const { data: productosData, error } = await supabase
                 .from('productos')
                 .select('id, codigo, nombre, precio, costo, categoria_id, categorias(nombre)')
                 .eq('activo', true)
                 .order('nombre');
-
-            if (productosError) throw productosError;
-
-            const { data: stockData, error: stockError } = await supabase
-                .from('productos_stock')
-                .select('producto_id, stock_actual')
-                .eq('sucursal_id', sucursalActual?.id);
-
-            if (stockError) throw stockError;
-
-            const stockMap = {};
-            stockData?.forEach(item => {
-                stockMap[item.producto_id] = item.stock_actual;
-            });
-
-            const productosConStock = productosData.map(producto => ({
-                ...producto,
-                stock_actual: stockMap[producto.id] || 0
-            }));
-
-            setStocksProductos(stockMap);
-            setProductos(productosConStock);
+            if (error) throw error;
+            setProductos(productosData || []);
         } catch (error) {
             console.error('Error cargando productos:', error);
             toast.error('Error al cargar los productos');
@@ -78,9 +58,9 @@ export default function ModalAgregarStock({
     };
 
     const productosFiltrados = useMemo(() => {
-        return productos.filter(producto =>
-            producto.nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
-            producto.codigo.toLowerCase().includes(busqueda.toLowerCase())
+        return productos.filter(p =>
+            p.nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
+            p.codigo.toLowerCase().includes(busqueda.toLowerCase())
         );
     }, [productos, busqueda]);
 
@@ -95,7 +75,6 @@ export default function ModalAgregarStock({
     useEffect(() => {
         setDisplayCount(10);
         setHasMore(true);
-        setProductosVisibles(productosFiltrados.slice(0, 10));
     }, [productosFiltrados]);
 
     useEffect(() => {
@@ -116,9 +95,7 @@ export default function ModalAgregarStock({
         );
         observer.observe(loadMoreTriggerRef.current);
         return () => {
-            if (loadMoreTriggerRef.current) {
-                observer.unobserve(loadMoreTriggerRef.current);
-            }
+            if (loadMoreTriggerRef.current) observer.unobserve(loadMoreTriggerRef.current);
         };
     }, [hasMore, isLoadingMore, loadMoreProducts, productoSeleccionado]);
 
@@ -127,58 +104,54 @@ export default function ModalAgregarStock({
             setBusqueda("");
             setProductoSeleccionado(null);
             setCarrito([]);
-            setFormProducto({
-                cantidad: 1,
-                observaciones: ""
-            });
+            setFormProducto({ cantidad: 1, fecha_vencimiento: "", observaciones: "" });
         }
     }, [abierto]);
 
     const handleSeleccionarProducto = (producto) => {
         setProductoSeleccionado(producto);
-        setFormProducto({
-            cantidad: 1,
-            observaciones: ""
-        });
+        setFormProducto({ cantidad: 1, fecha_vencimiento: "", observaciones: "" });
     };
 
     const handleAgregarAlCarrito = () => {
         if (!productoSeleccionado) return;
 
         const cantidad = parseInt(formProducto.cantidad) || 1;
+        const fechaVenc = formProducto.fecha_vencimiento;
+
+        if (!fechaVenc) {
+            toast.error('La fecha de vencimiento es obligatoria');
+            return;
+        }
 
         const itemCarrito = {
             id: Date.now(),
             producto_id: productoSeleccionado.id,
             producto: productoSeleccionado,
-            cantidad: cantidad,
-            stock_actual: productoSeleccionado.stock_actual,
+            cantidad,
+            lote: {
+                fecha_vencimiento: fechaVenc,
+            },
             observaciones: formProducto.observaciones
         };
 
         setCarrito(prev => [...prev, itemCarrito]);
         setProductoSeleccionado(null);
-        setFormProducto({
-            cantidad: 1,
-            observaciones: ""
-        });
+        setFormProducto({ cantidad: 1, fecha_vencimiento: "", observaciones: "" });
         setBusqueda("");
         toast.success(`${productoSeleccionado.nombre} agregado al carrito`);
     };
 
     const handleEliminarDelCarrito = (itemId) => {
         setCarrito(prev => prev.filter(item => item.id !== itemId));
-        toast.success("Producto eliminado del carrito");
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-
         if (carrito.length === 0) {
             toast.error("Debe agregar al menos un producto al carrito");
             return;
         }
-
         setCreando(true);
         let exitosos = 0;
         let errores = 0;
@@ -188,27 +161,18 @@ export default function ModalAgregarStock({
                 const result = await onAgregarStock({
                     producto: item.producto,
                     cantidad: item.cantidad,
-                    observaciones: item.observaciones || `Aumento de stock - Lote de ${carrito.length} productos`
+                    lote: item.lote,
+                    observaciones: item.observaciones || `Aumento de stock lote ${item.lote.codigo_lote}`
                 });
-
-                if (result.success) {
-                    exitosos++;
-                } else {
+                if (result.success) exitosos++;
+                else {
                     errores++;
                     console.error(`Error al agregar stock para ${item.producto.nombre}:`, result.error);
                 }
             }
-
-            if (exitosos > 0) {
-                toast.success(`${exitosos} producto(s) actualizado(s) correctamente`);
-            }
-            if (errores > 0) {
-                toast.error(`${errores} producto(s) fallaron al actualizar`);
-            }
-
-            if (exitosos > 0) {
-                onCerrar();
-            }
+            if (exitosos > 0) toast.success(`${exitosos} producto(s) actualizado(s) correctamente`);
+            if (errores > 0) toast.error(`${errores} producto(s) fallaron al actualizar`);
+            if (exitosos > 0) onCerrar();
         } catch (err) {
             toast.error("Error al procesar los aumentos de stock");
         } finally {
@@ -218,10 +182,7 @@ export default function ModalAgregarStock({
 
     const handleChangeForm = (e) => {
         const { name, value } = e.target;
-        setFormProducto(prev => ({
-            ...prev,
-            [name]: value
-        }));
+        setFormProducto(prev => ({ ...prev, [name]: value }));
     };
 
     const totalItems = carrito.reduce((sum, item) => sum + item.cantidad, 0);
@@ -238,19 +199,14 @@ export default function ModalAgregarStock({
             className="fixed inset-0 bg-emerald-950/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
         >
             <div className="bg-white rounded-xl max-w-6xl w-full min-h-[90vh] max-h-[90vh] overflow-hidden flex shadow-2xl border border-emerald-200">
-
-                {/* Lado Izquierdo - Búsqueda y Selección de Productos */}
+                {/* Izquierda */}
                 <div className="w-1/2 bg-emerald-50/60 border-r border-emerald-200 flex flex-col">
                     <div className="p-3 pb-2 border-b border-emerald-200 bg-emerald-900">
                         <div className="flex justify-between items-center mb-2">
-                            <h2 className="text-lg font-bold text-emerald-50">Aumento de Stock por Lotes</h2>
+                            <h2 className="text-lg font-bold text-emerald-50">Aumento de Stock por Lote</h2>
                         </div>
-
                         <div className="flex items-center gap-2">
                             <div className="inline-flex items-center gap-1 bg-emerald-800 border border-emerald-700 px-3 py-1 rounded-full">
-                                <svg className="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                                </svg>
                                 <span className="text-emerald-300 text-xs font-medium">Sucursal:</span>
                                 <span className="font-semibold text-emerald-50 text-xs truncate">{sucursalActual?.nombre}</span>
                             </div>
@@ -269,12 +225,7 @@ export default function ModalAgregarStock({
                                     className="w-full ring-1 ring-emerald-300 bg-emerald-50/40 text-emerald-950 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                 />
                                 {busqueda && (
-                                    <button
-                                        onClick={() => setBusqueda("")}
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-emerald-600 text-lg cursor-pointer hover:text-emerald-800"
-                                    >
-                                        ✕
-                                    </button>
+                                    <button onClick={() => setBusqueda("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-emerald-600 text-lg cursor-pointer hover:text-emerald-800">✕</button>
                                 )}
                             </div>
                         </div>
@@ -288,13 +239,7 @@ export default function ModalAgregarStock({
                                 </div>
                             ) : productosFiltrados.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center py-10 gap-3">
-                                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-                                        <rect x="8" y="14" width="32" height="26" rx="4" stroke="#6ee7b7" strokeWidth="2" fill="#ecfdf5" />
-                                        <path d="M16 14v-2a8 8 0 0116 0v2" stroke="#6ee7b7" strokeWidth="2" strokeLinecap="round" />
-                                        <path d="M18 26h12M18 32h7" stroke="#a7f3d0" strokeWidth="2" strokeLinecap="round" />
-                                    </svg>
                                     <p className="text-sm font-medium text-emerald-700">Sin resultados</p>
-                                    <p className="text-xs text-emerald-500">Intenta con otro nombre o código</p>
                                 </div>
                             ) : (
                                 <div className="space-y-2">
@@ -302,23 +247,13 @@ export default function ModalAgregarStock({
                                         <div
                                             key={producto.id}
                                             onClick={() => handleSeleccionarProducto(producto)}
-                                            className={`p-3 border rounded-lg cursor-pointer hover:bg-emerald-100/60 transition-colors ${productoSeleccionado?.id === producto.id
-                                                ? 'bg-emerald-100 border-emerald-400'
-                                                : 'border-emerald-200 bg-white'
-                                                }`}
+                                            className="p-3 border border-emerald-200 rounded-lg cursor-pointer hover:bg-emerald-100/60 transition-colors bg-white"
                                         >
-                                            <div className="flex justify-between items-start gap-5 group">
+                                            <div className="flex justify-between items-start gap-5">
                                                 <div className="flex-1 text-left">
-                                                    <div className="relative w-full h-6 overflow-hidden">
-                                                        <h3 className="absolute left-0 top-0 whitespace-nowrap font-semibold text-emerald-950 transition-none group-hover:transition-transform group-hover:duration-[6000ms] group-hover:ease-linear group-hover:-translate-x-full">
-                                                            {producto.nombre}
-                                                        </h3>
-                                                    </div>
+                                                    <h3 className="font-semibold text-emerald-950 truncate">{producto.nombre}</h3>
                                                     <p className="text-sm text-emerald-700">Código: {producto.codigo}</p>
                                                     <p className="text-sm text-emerald-700">Categoría: {producto.categorias?.nombre}</p>
-                                                    <p className="text-sm font-medium text-emerald-600">
-                                                        Stock actual: {producto.stock_actual} unidades
-                                                    </p>
                                                 </div>
                                                 <div className="text-right">
                                                     <p className="font-bold text-emerald-950">Bs. {producto.precio?.toFixed(2)}</p>
@@ -326,25 +261,14 @@ export default function ModalAgregarStock({
                                             </div>
                                         </div>
                                     ))}
-
-                                    {hasMore && !productoSeleccionado && (
-                                        <div ref={loadMoreTriggerRef} className="py-4 flex justify-center items-center">
+                                    {hasMore && (
+                                        <div ref={loadMoreTriggerRef} className="py-4 flex justify-center">
                                             {isLoadingMore ? (
                                                 <div className="flex items-center gap-2 text-emerald-600">
                                                     <div className="w-4 h-4 border-2 border-emerald-300 border-t-emerald-600 rounded-full animate-spin" />
-                                                    <span className="text-sm">Cargando más productos...</span>
+                                                    <span className="text-sm">Cargando más...</span>
                                                 </div>
-                                            ) : (
-                                                <div className="h-8" />
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {!hasMore && productosFiltrados.length > 10 && (
-                                        <div className="py-4 text-center">
-                                            <p className="text-xs text-emerald-600">
-                                                Mostrando {productosFiltrados.length} de {productosFiltrados.length} productos
-                                            </p>
+                                            ) : <div className="h-8" />}
                                         </div>
                                     )}
                                 </div>
@@ -363,87 +287,58 @@ export default function ModalAgregarStock({
                                 className="border-t border-emerald-200 flex-1 overflow-y-auto p-3 bg-emerald-50/60"
                             >
                                 <div className="flex justify-between items-center mb-2">
-                                    <h3 className="font-semibold text-emerald-700 text-sm">
-                                        PRODUCTO SELECCIONADO:
-                                    </h3>
-                                    <button
-                                        className="w-8 h-8 cursor-pointer text-lg text-center text-red-500 font-bold hover:text-red-700 bg-red-50 rounded-full"
-                                        onClick={() => setProductoSeleccionado(null)}
-                                    >
-                                        ✕
-                                    </button>
+                                    <h3 className="font-semibold text-emerald-700 text-sm">PRODUCTO SELECCIONADO:</h3>
+                                    <button className="w-8 h-8 cursor-pointer text-lg text-center text-red-500 font-bold hover:text-red-700 bg-red-50 rounded-full" onClick={() => setProductoSeleccionado(null)}>✕</button>
                                 </div>
 
-                                <div className="flex bg-white mb-2 ring-1 ring-emerald-300 rounded-lg p-2 items-start group gap-5">
+                                <div className="flex bg-white mb-2 ring-1 ring-emerald-300 rounded-lg p-2 items-start gap-5">
                                     <div className="flex-1 text-left">
-                                        <div className="relative w-full h-6 overflow-hidden">
-                                            <h3 className="absolute left-0 top-0 whitespace-nowrap font-semibold text-emerald-950 transition-none group-hover:transition-transform group-hover:duration-[6000ms] group-hover:ease-linear group-hover:-translate-x-full">
-                                                {productoSeleccionado.nombre}
-                                            </h3>
-                                        </div>
+                                        <h3 className="font-semibold text-emerald-950 truncate">{productoSeleccionado.nombre}</h3>
                                         <p className="text-sm text-emerald-700">Código: {productoSeleccionado.codigo}</p>
                                         <p className="text-sm text-emerald-700">Categoría: {productoSeleccionado.categorias?.nombre}</p>
-                                        <p className="text-sm font-medium text-emerald-600">
-                                            Stock actual: {productoSeleccionado.stock_actual} unidades
-                                        </p>
-                                    </div>
-                                    <div className="text-right">
-                                        <p className="font-bold text-emerald-950">Bs. {productoSeleccionado.precio?.toFixed(2)}</p>
                                     </div>
                                 </div>
 
-                                <div className="mb-1">
-                                    <div className="flex gap-4">
-                                        <div className="flex-1">
-                                            <label className="text-sm font-medium text-emerald-900 mb-1 block">
-                                                Cantidad a aumentar *
-                                            </label>
-                                            <div className="flex items-center gap-2">
-                                                <input
-                                                    type="text"
-                                                    name="cantidad"
-                                                    value={formProducto.cantidad}
-                                                    onChange={handleChangeForm}
-                                                    pattern="[0-9]*"
-                                                    inputMode="numeric"
-                                                    min="1"
-                                                    required
-                                                    className="w-full ring-1 ring-emerald-300 bg-white text-emerald-950 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                                    onKeyPress={(e) => {
-                                                        const charCode = e.which ? e.which : e.keyCode;
-                                                        if (charCode < 48 || charCode > 57) {
-                                                            e.preventDefault();
-                                                            return false;
-                                                        }
-                                                        return true;
-                                                    }}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleChangeForm({
-                                                        target: { name: "cantidad", value: Math.max(1, parseInt(formProducto.cantidad) - 1) }
-                                                    })}
-                                                    className="px-4 py-2 cursor-pointer bg-emerald-200 text-emerald-900 rounded-lg text-lg font-bold hover:bg-emerald-300"
-                                                >
-                                                    -
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleChangeForm({
-                                                        target: { name: "cantidad", value: parseInt(formProducto.cantidad) + 1 }
-                                                    })}
-                                                    className="px-4 py-2 cursor-pointer bg-emerald-200 text-emerald-900 rounded-lg text-lg font-bold hover:bg-emerald-300"
-                                                >
-                                                    +
-                                                </button>
-                                            </div>
+                                <div className="space-y-2">
+                                    <div>
+                                        <label className="text-sm font-medium text-emerald-900 mb-1 block">Cantidad a aumentar *</label>
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="text"
+                                                name="cantidad"
+                                                value={formProducto.cantidad}
+                                                onChange={handleChangeForm}
+                                                inputMode="numeric"
+                                                className="flex-1 ring-1 ring-emerald-300 bg-white text-emerald-950 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => handleChangeForm({ target: { name: "cantidad", value: Math.max(1, parseInt(formProducto.cantidad) - 1) } })}
+                                                className="px-4 py-2 cursor-pointer bg-emerald-200 text-emerald-900 rounded-lg text-lg font-bold hover:bg-emerald-300"
+                                            >−</button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleChangeForm({ target: { name: "cantidad", value: parseInt(formProducto.cantidad) + 1 } })}
+                                                className="px-4 py-2 cursor-pointer bg-emerald-200 text-emerald-900 rounded-lg text-lg font-bold hover:bg-emerald-300"
+                                            >+</button>
                                         </div>
                                     </div>
 
-                                    <div className="py-2">
-                                        <label className="block text-sm font-medium text-emerald-900 mb-1">
-                                            Observaciones (Opcional)
-                                        </label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label className="text-sm font-medium text-emerald-900 mb-1 block">Fecha de vencimiento *</label>
+                                            <input
+                                                type="date"
+                                                name="fecha_vencimiento"
+                                                value={formProducto.fecha_vencimiento}
+                                                onChange={handleChangeForm}
+                                                className="w-full ring-1 ring-emerald-300 bg-white text-emerald-950 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-medium text-emerald-900 mb-1">Observaciones (Opcional)</label>
                                         <textarea
                                             name="observaciones"
                                             value={formProducto.observaciones}
@@ -466,13 +361,11 @@ export default function ModalAgregarStock({
                     </AnimatePresence>
                 </div>
 
-                {/* Lado Derecho - Carrito de Aumentos */}
+                {/* Derecha - Carrito */}
                 <div className="w-1/2 flex flex-col bg-white">
                     <div className="p-3 border-b border-emerald-200 bg-emerald-900">
                         <h3 className="text-lg font-bold text-emerald-50">Carrito de Aumentos</h3>
-                        <p className="text-sm text-amber-400 font-medium">
-                            {totalProductos} producto(s) | {totalItems} unidad(es)
-                        </p>
+                        <p className="text-sm text-amber-400 font-medium">{totalProductos} producto(s) | {totalItems} unidad(es)</p>
                     </div>
 
                     <motion.div
@@ -483,9 +376,6 @@ export default function ModalAgregarStock({
                     >
                         {carrito.length === 0 ? (
                             <div className="text-center text-emerald-600 mt-8">
-                                <svg className="w-16 h-16 mx-auto text-emerald-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-                                </svg>
                                 <p>No hay productos en el carrito</p>
                                 <p className="text-sm">Selecciona productos del lado izquierdo</p>
                             </div>
@@ -499,17 +389,13 @@ export default function ModalAgregarStock({
                                             animate={{ opacity: 1, x: 0 }}
                                             exit={{ opacity: 0, x: -20 }}
                                             transition={{ duration: 0.3 }}
-                                            className="ring ring-emerald-200 rounded-lg px-3 py-2 bg-white group"
+                                            className="ring ring-emerald-200 rounded-lg px-3 py-2 bg-white"
                                         >
                                             <div className="flex justify-between items-start mb-2 gap-5">
                                                 <div className="flex-1">
-                                                    <div className="relative w-full h-6 overflow-hidden">
-                                                        <h3 className="absolute left-0 top-0 whitespace-nowrap font-semibold text-emerald-950 transition-none group-hover:transition-transform group-hover:duration-[6000ms] group-hover:ease-linear group-hover:-translate-x-full">
-                                                            {item.producto.nombre}
-                                                        </h3>
-                                                    </div>
+                                                    <h3 className="font-semibold text-emerald-950 truncate">{item.producto.nombre}</h3>
                                                     <p className="text-sm text-emerald-700">Código: {item.producto.codigo}</p>
-                                                    <p className="text-sm text-emerald-700">Categoría: {item.producto.categorias?.nombre}</p>
+                                                    <p className="text-sm text-emerald-700">Vence: {item.lote.fecha_vencimiento}</p>
                                                 </div>
                                                 <button
                                                     onClick={() => handleEliminarDelCarrito(item.id)}
@@ -518,30 +404,12 @@ export default function ModalAgregarStock({
                                                     Eliminar
                                                 </button>
                                             </div>
-
-                                            <div className="grid grid-cols-2 gap-4 text-sm">
-                                                <div>
-                                                    <p className="text-emerald-900"><strong>Cantidad:</strong> {item.cantidad} unidades</p>
-                                                </div>
-                                                <div>
-                                                    <p className="text-emerald-700">
-                                                        <strong>Stock actual:</strong> {item.stock_actual} unidades
-                                                    </p>
-                                                </div>
+                                            <div className="text-sm text-emerald-900">
+                                                <strong>Cantidad:</strong> {item.cantidad} unidades
                                             </div>
-
-                                            <div className="mt-1 pt-1 border-t border-emerald-200">
-                                                <p className="text-sm font-medium text-emerald-600">
-                                                    Nuevo stock: {item.stock_actual + item.cantidad} unidades
-                                                    <span className="text-xs text-emerald-500 ml-2">(+{item.cantidad})</span>
-                                                </p>
-                                            </div>
-
                                             {item.observaciones && (
                                                 <div className="mt-1 pt-1 border-t border-emerald-200">
-                                                    <p className="text-sm text-emerald-700 mt-1">
-                                                        <strong>Observaciones:</strong> {item.observaciones}
-                                                    </p>
+                                                    <p className="text-sm text-emerald-700"><strong>Obs:</strong> {item.observaciones}</p>
                                                 </div>
                                             )}
                                         </motion.div>
@@ -554,7 +422,7 @@ export default function ModalAgregarStock({
                     <div className="p-3 bg-emerald-50 border-t border-emerald-200">
                         <div className="space-y-2 mb-3">
                             <div className="flex justify-between text-sm text-emerald-900">
-                                <span>Total productos a aumentar:</span>
+                                <span>Total productos:</span>
                                 <span className="font-semibold">{totalProductos}</span>
                             </div>
                             <div className="flex justify-between text-sm text-emerald-900">
@@ -562,7 +430,6 @@ export default function ModalAgregarStock({
                                 <span className="font-semibold">{totalItems}</span>
                             </div>
                         </div>
-
                         <div className="flex gap-3">
                             <button
                                 type="button"
@@ -577,13 +444,8 @@ export default function ModalAgregarStock({
                                 className="flex-1 bg-emerald-700 hover:bg-emerald-600 cursor-pointer text-emerald-50 py-2.5 px-4 rounded-lg transition-colors font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                             >
                                 {creando ? (
-                                    <>
-                                        <span className="w-4 h-4 border-2 border-emerald-200 border-t-transparent rounded-full animate-spin" />
-                                        Procesando...
-                                    </>
-                                ) : (
-                                    `Realizar Aumentos (${totalProductos})`
-                                )}
+                                    <><span className="w-4 h-4 border-2 border-emerald-200 border-t-transparent rounded-full animate-spin" />Procesando...</>
+                                ) : `Realizar Aumentos (${totalProductos})`}
                             </button>
                         </div>
                     </div>

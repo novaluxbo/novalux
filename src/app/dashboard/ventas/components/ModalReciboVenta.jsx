@@ -10,11 +10,12 @@ import { useReciboVenta } from '../hooks/useReciboVenta';
 export default function ModalReciboVenta({
     abierto,
     onCerrar,
-    ventas,       // array de filas (1 o varias)
+    ventas,
     sucursal,
     vendedor,
     cliente,
     tipoRecibo = 'individual',
+    anulado = false,
 }) {
     const { reciboRef, descargando, descargarPng } = useReciboVenta();
 
@@ -36,7 +37,7 @@ export default function ModalReciboVenta({
 
     if (!abierto || !recibo) return null;
 
-    const nombreArchivo = `recibo-${recibo.id}-${new Date(recibo.fecha_venta).toISOString().split('T')[0]}.png`;
+    const nombreArchivo = `recibo-${recibo.id}-${new Date(recibo.fecha_venta).toISOString().split('T')[0]}${anulado ? '-ANULADA' : ''}.png`;
 
     const handleImprimir = () => {
         window.print();
@@ -59,12 +60,13 @@ export default function ModalReciboVenta({
                     className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-emerald-200"
                 >
                     {/* Header */}
-                    <div className="flex items-center justify-between px-4 py-3 bg-emerald-900 text-emerald-50">
+                    <div className={`flex items-center justify-between px-4 py-3 text-emerald-50 ${anulado ? 'bg-red-900' : 'bg-emerald-900'}`}>
                         <div>
                             <h2 className="text-sm font-bold">
                                 Recibo de venta · {tipoRecibo === 'grupo' ? 'Consolidado' : `#${recibo.id}`}
+                                {anulado && ' · ANULADA'}
                             </h2>
-                            <p className="text-xs text-amber-400">
+                            <p className={`text-xs ${anulado ? 'text-red-200' : 'text-amber-400'}`}>
                                 {cliente?.nombre_cliente || recibo.nombre_cliente} · {items.length} producto(s)
                             </p>
                         </div>
@@ -87,17 +89,12 @@ export default function ModalReciboVenta({
                             items={items}
                             totales={totales}
                             tipoRecibo={tipoRecibo}
+                            anulado={anulado}
                         />
                     </div>
 
                     {/* Footer acciones */}
                     <div className="px-4 py-3 bg-emerald-50 border-t border-emerald-200 flex items-center justify-end gap-2">
-                        {/* <button
-                            onClick={onCerrar}
-                            className="px-3 py-2 text-sm rounded-full border border-emerald-300 text-emerald-800 hover:bg-emerald-100 transition-colors"
-                        >
-                            Cerrar
-                        </button> */}
                         <button
                             onClick={handleImprimir}
                             className="px-3 py-2 text-sm rounded-full border border-emerald-300 text-emerald-800 hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5"

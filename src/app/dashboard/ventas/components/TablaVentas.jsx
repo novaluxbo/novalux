@@ -1,7 +1,7 @@
 // src/app/dashboard/ventas/components/TablaVentas.jsx
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, AlertCircle, X, FileText, Upload, ChevronDown, ChevronRight, Receipt, Users } from 'lucide-react';
+import { Loader2, AlertCircle, X, FileText, Upload, ChevronDown, ChevronRight, Receipt } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { usePermisos } from '@/hooks/usePermisos';
 import { useVentaVoucher } from '../hooks/useVentaVoucher';
@@ -24,7 +24,6 @@ const FilaVenta = memo(function FilaVenta({
     onVerVoucher,
     onMarcarDepositado,
     onAbrirAnulacion,
-    onAbrirRecibo,
     anulando,
     actualizandoDeposito,
 }) {
@@ -34,30 +33,12 @@ const FilaVenta = memo(function FilaVenta({
     const subtotal = Number(v.monto_total) || 0;
     const cantidad = Number(v.cantidad) || 0;
 
-    // 👇 Número de recibo
-    const numeroRecibo = v.numero_recibo
-        ? `NV-${String(v.numero_recibo).padStart(4, '0')}`
-        : `#${v.id}`;
-
     return (
         <div
-            onDoubleClick={() => onAbrirRecibo?.([v], 'individual')}
-            className={`group relative border-b border-emerald-100 last:border-b-0 hover:bg-emerald-50/40 transition-colors cursor-pointer ${esAnulada ? 'bg-red-50/40' : ''
+            className={`group relative border-b border-emerald-100 last:border-b-0 hover:bg-emerald-50/40 transition-colors ${esAnulada ? 'bg-red-50/40' : ''
                 }`}
-            title="Doble click para ver recibo individual"
         >
             <div className="flex items-stretch">
-                {/* ── Columna izquierda: N.º recibo ── */}
-                <div className="w-24 shrink-0 flex flex-col items-center justify-center bg-emerald-50 border-r border-emerald-100 px-1 py-2">
-                    <span className="text-[10px] uppercase tracking-wide text-emerald-600 font-medium leading-tight">
-                        N.º recibo
-                    </span>
-                    <span className="text-xs font-bold text-emerald-800 font-mono leading-tight mt-0.5">
-                        {numeroRecibo}
-                    </span>
-                </div>
-
-                {/* ── Contenido ── */}
                 <div className="flex-1 min-w-0 px-3 py-2.5">
                     {/* Línea 1: producto + precio */}
                     <div className="flex items-start justify-between gap-2">
@@ -191,13 +172,18 @@ function GrupoVenta({ grupo, puedeDepositar, puedeAnular, ...handlers }) {
                 onClick={() => setExpandido(!expandido)}
             >
                 <div className="flex items-stretch">
-                    {/* Columna N.º venta */}
+                    {/* Columna N.º recibo + N.º venta */}
                     <div className="w-24 shrink-0 flex flex-col items-center justify-center bg-teal-950 border-r border-teal-800 px-1 py-2">
                         <span className="text-[10px] uppercase tracking-wide text-teal-400 font-medium leading-tight">
-                            N.º venta
+                            N.º recibo
                         </span>
-                        <span className="text-sm font-bold text-amber-300 font-mono leading-tight mt-0.5">
-                            {String(grupo.orden).padStart(3, '0')}
+                        <span className="text-xs font-bold text-amber-300 font-mono leading-tight mt-0.5">
+                            {grupo.numero_recibo
+                                ? `NV-${String(grupo.numero_recibo).padStart(4, '0')}`
+                                : `#${primera?.id ?? '—'}`}
+                        </span>
+                        <span className="text-[9px] text-teal-500 font-mono leading-tight mt-0.5">
+                            Venta {String(grupo.orden).padStart(3, '0')}
                         </span>
                     </div>
 
@@ -254,7 +240,7 @@ function GrupoVenta({ grupo, puedeDepositar, puedeAnular, ...handlers }) {
 
                                 <div className="text-right">
                                     <div className="text-xs text-teal-400">
-                                        {grupo.ventas.length} recibo{grupo.ventas.length !== 1 ? 's' : ''}
+                                        {grupo.ventas.length} producto{grupo.ventas.length !== 1 ? 's' : ''}
                                     </div>
                                     <div className="text-base sm:text-lg font-bold text-amber-300">
                                         Bs. {total.toFixed(2)}
@@ -315,7 +301,6 @@ function GrupoVenta({ grupo, puedeDepositar, puedeAnular, ...handlers }) {
                                 onVerVoucher={handlers.onVerVoucher}
                                 onMarcarDepositado={handlers.onMarcarDepositado}
                                 onAbrirAnulacion={handlers.onAbrirAnulacion}
-                                onAbrirRecibo={handlers.onAbrirRecibo}
                             />
                         ))}
 
@@ -353,17 +338,17 @@ function agruparVentas(ventas) {
         const dia = fecha.toISOString().split('T')[0];
         const key = `${dia}|${v.cliente_id}|${v.vendedor_id}|${v.sucursal_id}|${v.metodo_pago}|${v.comprobante_url || ''}`;
         if (!grupos.has(key)) {
-            // En agruparVentas, dentro del if (!grupos.has(key)):
             grupos.set(key, {
                 key,
                 fecha: dia,
                 cliente: v.nombre_cliente,
                 cliente_id: v.cliente_id,
-                vendedor: v.vendedor_nombre || v.vendedor || null,
+                vendedor: v.vendedor?.nombre || v.vendedor_nombre || null,
                 vendedor_id: v.vendedor_id,
                 sucursal_id: v.sucursal_id,
-                sucursal_nombre: v.sucursal_nombre || null,   // 👈 nuevo
+                sucursal_nombre: v.sucursal_nombre || null,
                 metodo_pago: v.metodo_pago,
+                numero_recibo: v.numero_recibo || null,
                 ventas: [],
             });
         }
@@ -402,9 +387,7 @@ export default function TablaVentas({
     const [motivoDetalle, setMotivoDetalle] = useState('');
     const [procesandoAnulacion, setProcesandoAnulacion] = useState(false);
 
-    // Recibo
     const [reciboAbierto, setReciboAbierto] = useState(null);
-    // { ventas: [], tipo: 'individual' | 'grupo' }
 
     const grupos = useMemo(() => agruparVentas(ventas || []), [ventas]);
 
@@ -439,7 +422,12 @@ export default function TablaVentas({
     }, []);
 
     const handleAbrirRecibo = useCallback((ventasRecibo, tipo) => {
-        setReciboAbierto({ ventas: ventasRecibo, tipo });
+        const activas = ventasRecibo.filter(v => v.estado !== 'anulada');
+        if (activas.length > 0) {
+            setReciboAbierto({ ventas: activas, tipo, anulado: false });
+        } else {
+            setReciboAbierto({ ventas: ventasRecibo, tipo, anulado: true });
+        }
     }, []);
 
     const confirmarAnulacion = async () => {
@@ -494,7 +482,7 @@ export default function TablaVentas({
                     {grupos.map((grupo, index) => (
                         <GrupoVenta
                             key={grupo.key}
-                            grupo={{ ...grupo, orden: index + 1 }}   // 👈 número de venta consecutivo
+                            grupo={{ ...grupo, orden: index + 1 }}
                             puedeDepositar={puedeDepositar}
                             puedeAnular={puedeAnular}
                             anulando={anulando}
@@ -520,7 +508,6 @@ export default function TablaVentas({
                 )}
             </div>
 
-            {/* Modal anulación (igual que antes) */}
             <AnimatePresence>
                 {ventaAAnular && (
                     <motion.div
@@ -617,12 +604,12 @@ export default function TablaVentas({
                 }}
             />
 
-            {/* Modal recibo */}
             <ModalReciboVenta
                 abierto={!!reciboAbierto}
                 onCerrar={() => setReciboAbierto(null)}
                 ventas={reciboAbierto?.ventas || []}
                 tipoRecibo={reciboAbierto?.tipo || 'individual'}
+                anulado={reciboAbierto?.anulado || false}
                 sucursal={currentSucursal}
                 vendedor={currentUser ? { nombre: currentUser.nombre } : null}
                 cliente={reciboAbierto?.ventas?.[0] ? {

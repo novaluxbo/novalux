@@ -2,6 +2,8 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import * as XLSX from 'xlsx';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSucursal } from '@/contexts/SucursalContext';
 import { useVentasList } from './hooks/useVentasList';
@@ -17,7 +19,6 @@ export default function VentasPage() {
     const user = useCurrentUser();
     const { sucursalSeleccionada } = useSucursal();
 
-    // Sucursal efectiva: la seleccionada en el contexto (admin) o la del usuario (promotor)
     const currentSucursal = useMemo(() => {
         if (sucursalSeleccionada) {
             return {
@@ -37,6 +38,7 @@ export default function VentasPage() {
     }, [user]);
 
     const [modalAbierto, setModalAbierto] = useState(false);
+    const [exportando, setExportando] = useState(false);
 
     const {
         ventas,
@@ -57,9 +59,7 @@ export default function VentasPage() {
     const { anularVenta, anulando } = useVentaAnular({ currentUser: user });
     const { marcarDepositado, actualizando: actualizandoDeposito } = useVentaDeposito();
 
-    // Crear: agrega en memoria, sin refetch
     const handleCrear = useCallback(async (payload) => {
-        // ✅ Inyectamos la sucursal seleccionada en el payload
         const payloadConSucursal = {
             ...payload,
             sucursalId: currentSucursal?.id,
@@ -83,6 +83,55 @@ export default function VentasPage() {
         return res;
     }, [anularVenta, actualizarEnMemoria]);
 
+    const handleExportar = useCallback(async () => {
+        try {
+            setExportando(true);
+            const data = await exportarVentas();
+            if (!data?.length) {
+                toast.error('No hay ventas para exportar con los filtros actuales');
+                return;
+            }
+            const filas = data.map((v, i) => ({
+                'N°': i + 1,
+                'Fecha': new Date(v.fecha_venta).toLocaleString('es-BO'),
+                'Código prod.': v.codigo_producto,
+                'Producto': v.nombre_producto,
+                'Categoría': v.categoria_nombre || '',
+                'Cantidad': v.cantidad,
+                'Precio unit.': Number(v.precio_unitario).toFixed(2),
+                'Bruto': Number(v.monto_bruto).toFixed(2),
+                'Descuento': Number(v.descuento_venta).toFixed(2),
+                'Total': Number(v.monto_total).toFixed(2),
+                'Cliente': v.nombre_cliente,
+                'Código cliente': v.codigo_cliente || '',
+                'Tipo': v.tipo_cliente,
+                'Método': v.metodo_pago,
+                'Depositado': v.depositado ? 'Sí' : 'No',
+                'Estado': v.estado,
+                'Motivo anulación': v.motivo_anulacion || '',
+                'Nota': v.nota_individual || '',
+                'Comprobante': v.comprobante_url || '',
+            }));
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.json_to_sheet(filas);
+            ws['!cols'] = [
+                { wch: 5 }, { wch: 18 }, { wch: 12 }, { wch: 30 }, { wch: 15 },
+                { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 },
+                { wch: 25 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 10 },
+                { wch: 10 }, { wch: 25 }, { wch: 30 }, { wch: 40 },
+            ];
+            XLSX.utils.book_append_sheet(wb, ws, 'Ventas');
+            const hoy = new Date().toISOString().slice(0, 10);
+            XLSX.writeFile(wb, `Ventas_${hoy}.xlsx`);
+            toast.success('Excel descargado');
+        } catch (err) {
+            console.error(err);
+            toast.error('Error al exportar: ' + err.message);
+        } finally {
+            setExportando(false);
+        }
+    }, [exportarVentas]);
+
     const handleNuevaVenta = useCallback(() => setModalAbierto(true), []);
     const handleCerrarModal = useCallback(() => setModalAbierto(false), []);
 
@@ -93,13 +142,14 @@ export default function VentasPage() {
                 currentSucursal={currentSucursal}
                 rolNombre={rolNombre}
                 onNuevaVenta={handleNuevaVenta}
+                onExportar={handleExportar}
+                exportando={exportando}
             />
 
             <FiltrosVentas
                 filtros={filtros}
                 setFiltros={setFiltros}
                 resetFiltros={resetFiltros}
-                onExportar={exportarVentas}
                 totales={totales}
             />
 

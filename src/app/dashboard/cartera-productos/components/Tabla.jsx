@@ -1,4 +1,4 @@
-// src/app/dashboard/gestion-productos/components/Tabla.jsx
+// src/app/dashboard/cartera-productos/components/Tabla.jsx
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -157,13 +157,13 @@ export default function Tabla({
                     <tbody className="bg-emerald-50/30 divide-y divide-emerald-200/50">
                         {productosVisibles.map((producto, index) => {
                             const colorCat = getColorCategoria(producto.categorias);
-                            const venc = producto.fecha_vencimiento
-                                ? estadoVencimiento(producto.fecha_vencimiento)
-                                : null;
-                            const diasRestantes = producto.fecha_vencimiento
-                                ? Math.ceil((new Date(producto.fecha_vencimiento) - new Date()) / (1000 * 60 * 60 * 24))
+                            const proxVenc = producto.proximo_vencimiento;
+                            const venc = proxVenc ? estadoVencimiento(proxVenc) : null;
+                            const diasRestantes = proxVenc
+                                ? Math.ceil((new Date(proxVenc) - new Date()) / (1000 * 60 * 60 * 24))
                                 : null;
                             const badgeTiempo = getBadgeTiempoRestante(diasRestantes);
+                            const nLotes = producto.lotes?.length || 0;
                             return (
                                 <tr key={producto.id} className="hover:bg-amber-50/50 group">
                                     <td className="px-1 sm:px-2 py-2 text-center whitespace-nowrap">
@@ -207,14 +207,24 @@ export default function Tabla({
                                         <div className="flex flex-col">
                                             <span>Act: {producto.stock_actual}</span>
                                             <span className="text-[10px] sm:text-xs text-emerald-600">Mín: {producto.stock_minimo}</span>
+                                            {nLotes > 1 && (
+                                                <span className="text-[9px] sm:text-[10px] text-amber-700 font-medium">
+                                                    {nLotes} lotes
+                                                </span>
+                                            )}
                                         </div>
                                     </td>
                                     <td className="px-1 sm:px-2 py-2 text-center whitespace-nowrap">
-                                        {producto.fecha_vencimiento ? (
+                                        {proxVenc ? (
                                             <div className="flex flex-col items-center gap-0.5">
                                                 <span className="text-[10px] sm:text-xs font-semibold text-emerald-900">
-                                                    {formatearFechaVencimiento(producto.fecha_vencimiento)}
+                                                    {formatearFechaVencimiento(proxVenc)}
                                                 </span>
+                                                {producto.lote_principal?.codigo_lote && (
+                                                    <span className="text-[9px] sm:text-[10px] text-emerald-600 font-mono">
+                                                        {producto.lote_principal.codigo_lote}
+                                                    </span>
+                                                )}
                                                 {venc?.label && (
                                                     <span className={`inline-block px-1.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold ${venc.clase}`}>
                                                         {venc.label}

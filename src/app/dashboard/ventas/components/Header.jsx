@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Building2, User, ShieldCheck, DollarSign } from 'lucide-react';
+import { Building2, User, ShieldCheck, DollarSign, Download, Loader2 } from 'lucide-react';
 
 const containerVariants = {
     hidden: { opacity: 0, y: -12 },
@@ -37,6 +37,8 @@ const CHIPS = [
 export default function Header({
     onMostrarComisiones,
     onNuevaVenta,
+    onExportar,
+    exportando = false,
     currentSucursal,
     rolNombre,
     currentUser,
@@ -49,7 +51,6 @@ export default function Header({
         return () => { mountedRef.current = false; };
     }, []);
 
-    // ready SOLO depende de currentUser
     useEffect(() => {
         if (!currentUser) {
             setReady(false);
@@ -62,6 +63,7 @@ export default function Header({
     }, [currentUser]);
 
     const mostrarComisiones = typeof onMostrarComisiones === 'function';
+    const mostrarExportar = typeof onExportar === 'function';
 
     const chipValues = [
         currentSucursal?.nombre || '—',
@@ -77,7 +79,6 @@ export default function Header({
             className="bg-emerald-900 p-2 sm:p-3 rounded-xl shadow-md border border-emerald-800 border-l-4 border-l-amber-400"
         >
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-
                 {/* Info */}
                 <div className="flex-1 min-w-0">
                     <motion.h1
@@ -148,6 +149,9 @@ export default function Header({
                                 {mostrarComisiones && (
                                     <div className="h-8 w-32 rounded-lg bg-emerald-800 border border-emerald-700 animate-pulse" />
                                 )}
+                                {mostrarExportar && (
+                                    <div className="h-8 w-24 rounded-lg bg-emerald-800 border border-emerald-700 animate-pulse" />
+                                )}
                                 <div className="h-8 w-24 rounded-lg bg-emerald-800 border border-emerald-700 animate-pulse" />
                             </motion.div>
                         ) : (
@@ -173,8 +177,29 @@ export default function Header({
                                     </motion.button>
                                 )}
 
+                                {mostrarExportar && (
+                                    <motion.button
+                                        custom={mostrarComisiones ? 0.06 : 0}
+                                        variants={btnVariants}
+                                        whileHover={!exportando ? { scale: 1.05 } : {}}
+                                        whileTap={!exportando ? { scale: 0.95 } : {}}
+                                        onClick={onExportar}
+                                        disabled={exportando}
+                                        className="flex items-center gap-2 bg-emerald-700 hover:bg-emerald-600 cursor-pointer text-emerald-50 px-3 sm:pl-3 sm:pr-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        <div className="bg-emerald-950/40 p-1 sm:p-1.5 rounded-full">
+                                            {exportando ? (
+                                                <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400 animate-spin" />
+                                            ) : (
+                                                <Download className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400" />
+                                            )}
+                                        </div>
+                                        <span>{exportando ? 'Exportando...' : 'Exportar Ventas'}</span>
+                                    </motion.button>
+                                )}
+
                                 <motion.button
-                                    custom={mostrarComisiones ? 0.06 : 0}
+                                    custom={mostrarComisiones || mostrarExportar ? 0.12 : 0}
                                     variants={btnVariants}
                                     whileHover={{ scale: 1.05 }}
                                     whileTap={{ scale: 0.95 }}

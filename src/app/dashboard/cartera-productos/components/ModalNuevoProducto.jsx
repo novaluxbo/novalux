@@ -42,7 +42,6 @@ export default function ModalNuevoProducto({
         precio_mayorista: '',
         fecha_vencimiento: '',
         costo: '',
-        stock_inicial: 0,
         stock_minimo: 0,
         sucursal_id: ''
     });
@@ -124,7 +123,6 @@ export default function ModalNuevoProducto({
                 precio_mayorista: '',
                 fecha_vencimiento: '',
                 costo: '',
-                stock_inicial: 0,
                 stock_minimo: 0,
                 sucursal_id: ''
             });
@@ -252,7 +250,6 @@ export default function ModalNuevoProducto({
             precio_mayorista: formData.precio_mayorista !== '' ? parseFloat(formData.precio_mayorista) : null,
             fecha_vencimiento: fechaISO,
             costo: formData.costo ? parseFloat(formData.costo) : null,
-            stock_inicial: parseInt(formData.stock_inicial) || 0,
             stock_minimo: parseInt(formData.stock_minimo) || 0,
             activo: true
         });
@@ -355,8 +352,7 @@ export default function ModalNuevoProducto({
                                         </p>
                                         <p className="text-indigo-700 text-xs mt-0.5">
                                             Este producto se creará en el catálogo y estará disponible para <strong>todas las sucursales activas</strong>.
-                                            El stock inicial ({formData.stock_inicial || 0}) se aplicará únicamente a <strong>{sucursalSeleccionada?.nombre || 'esta sucursal'}</strong>;
-                                            las demás sucursales iniciarán con stock 0.
+                                            El stock se carga después desde <strong>aumentos</strong> o <strong>traspasos</strong>.
                                         </p>
                                     </div>
                                 </div>
@@ -638,7 +634,7 @@ export default function ModalNuevoProducto({
                                         <svg className="h-4 w-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                         </svg>
-                                        Fecha de Vencimiento
+                                        Fecha de Vencimiento (lote inicial)
                                         <span className="ml-1 text-xs text-gray-500">(opcional)</span>
                                     </label>
                                     <motion.input
@@ -721,30 +717,6 @@ export default function ModalNuevoProducto({
                                         </div>
                                     )}
                                 </motion.div>
-
-                                {/* Stock Inicial */}
-                                <motion.div variants={itemVariants} className="space-y-2">
-                                    <label className="block text-sm font-semibold text-gray-700 flex items-center">
-                                        <PlusCircleIcon className="h-4 w-4 mr-2 text-gray-400" />
-                                        Stock Inicial
-                                    </label>
-                                    <motion.input
-                                        whileFocus="focus"
-                                        variants={inputFocusVariants}
-                                        type="text"
-                                        inputMode="numeric"
-                                        name="stock_inicial"
-                                        value={formData.stock_inicial}
-                                        onChange={(e) => {
-                                            const value = e.target.value.replace(/[^0-9]/g, "");
-                                            handleChange({
-                                                target: { name: "stock_inicial", value }
-                                            });
-                                        }}
-                                        className="w-full px-4 py-3 border border-gray-300 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 text-gray-900"
-                                    />
-                                </motion.div>
-
                                 {/* Stock Mínimo */}
                                 <motion.div variants={itemVariants} className="space-y-2">
                                     <label className="block text-sm font-semibold text-gray-700 flex items-center">
