@@ -1,4 +1,4 @@
-// src/app/api/usuarios/[id]/route.js  (editar, cambiar contraseña, activar/desactivar)
+// src/app/api/usuarios/[id]/route.js  (editar, cambiar contraseña, activar/desactivar, cambiar email)
 import { NextResponse } from 'next/server'
 import { exigirAdmin } from '@/lib/adminGuard'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -58,38 +58,28 @@ export async function PATCH(request, { params }) {
         if (!esAdmin) return fallo('No puede quitarse a sí mismo el rol de administrador')
     }
 
-    // Nombre único (el login es por nombre)
+    // Nombre único
     if (c.nombre && c.nombre.toLowerCase() !== actual.nombre?.toLowerCase()) {
         const { data: repetido } = await admin
             .from('usuarios').select('id').ilike('nombre', escaparILike(c.nombre)).neq('id', id).limit(1)
         if (repetido?.length) return fallo('Ya existe un usuario con ese nombre', 409)
     }
 
-    // Email: opcional, editable. Si se cambia, se actualiza en Auth y en usuarios.
+    // Email: opcional, editable. Único en usuarios.
     let emailNuevo = null
     if (c.email !== undefined) {
         const emailLimpio = String(c.email || '').trim()
         if (!emailLimpio) return fallo('El correo no puede quedar vacío')
-
-        // Validación simple de formato
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLimpio)) {
             return fallo('El correo no tiene un formato válido')
         }
-
-        // Único en usuarios
-        const { data: repetidoEmail } = await admin
-            .from('usuarios')
-            .select('id')
-            .ilike('email', escaparILike(emailLimpio))
-            .neq('id', id)
-            .limit(1)
-        if (repetidoEmail?.length) return fallo('Ese correo ya está en uso', 409)
-
         if (emailLimpio.toLowerCase() !== (actual.email || '').toLowerCase()) {
+            const { data: repetidoEmail } = await admin
+                .from('usuarios').select('id').ilike('email', escaparILike(emailLimpio)).neq('id', id).limit(1)
+            if (repetidoEmail?.length) return fallo('Ese correo ya está en uso', 409)
             emailNuevo = emailLimpio
         }
     }
-
 
     // ── Auth ──
     let authId = actual.auth_id
@@ -102,9 +92,25 @@ export async function PATCH(request, { params }) {
             })
             if (error) return fallo(`No se pudo cambiar la contraseña: ${error.message}`)
         } else {
-            // ... igual que ahora, pero usando emailNuevo si existe
-            const email = emailNuevo || actual.email || emailPara(actual.nombre, process.env.USUARIOS_EMAIL_DOMINIO || 'novalux.com')
-            // ... createUser igual, y emailNuevo ya está asignado
+            // Usuario del sistema anterior: se le crea el acceso ahora
+            const email = emailNuevo || actual.email || emailPara(c.nombre || actual.nombre, process.env.USUARIOS_EMAIL_DOMINIO || 'novalux.com')
+            const { data: creado, error } = await admin.auth.admin.createUser({
+                email,
+                password: c.clave,
+                email_confirm: true,
+                user_metadata: { nombre: c.nombre || actual.nombre },
+            })
+            if (error || !creado?.user) return fallo(`No se pudo crear el acceso: ${error?.message}`)
+            authId = creado.user.id
+            emailNuevo = email
+
+            if ((c.activo ?? actual.activo) === false) {
+                const { error: errBloqueo } = await admin.auth.admin.updateUserById(authId, { ban_duration: BLOQUEO })
+                if (errBloqueo) {
+                    await admin.auth.admin.deleteUser(authId)
+                    return fallo(`No se pudo bloquear el acceso: ${errBloqueo.message}`)
+                }
+            }
         }
     } else if (authId && emailNuevo) {
         // Solo cambia el email, sin tocar contraseña
