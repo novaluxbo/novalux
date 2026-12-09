@@ -31,6 +31,7 @@ export default function EditarUsuario({
 
     const [formData, setFormData] = useState({
         nombre: '',
+        email: '',
         clave: '',
         confirmarClave: '',
         rol_id: '',
@@ -43,6 +44,7 @@ export default function EditarUsuario({
         if (!usuario) return;
         setFormData({
             nombre: usuario.nombre || '',
+            email: usuario.email || '',
             clave: '',
             confirmarClave: '',
             rol_id: usuario.rol_id?.toString() || '',
@@ -103,6 +105,7 @@ export default function EditarUsuario({
         try {
             const updates = {
                 nombre: formData.nombre.trim(),
+                email: formData.email.trim(),   // ← NUEVO
                 rol_id: parseInt(formData.rol_id),
                 activo: formData.activo,
                 sucursal_id: esAdmin ? null : parseInt(formData.sucursal_id),
@@ -254,9 +257,20 @@ export default function EditarUsuario({
                                     </div>
 
                                     <div>
-                                        <p className="text-sm text-gray-600">
-                                            Correo de acceso: <span className="font-medium text-gray-800">{usuario?.email || 'sin correo'}</span>
-                                        </p>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                                            <UserCircleIcon className="h-4 w-4 mr-2 text-emerald-500" />
+                                            Correo de acceso *
+                                        </label>
+                                        <motion.input
+                                            whileFocus="focus"
+                                            variants={inputFocusVariants}
+                                            type="email"
+                                            name="email"
+                                            value={formData.email}
+                                            onChange={handleChange}
+                                            className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500"
+                                            placeholder="usuario@novalux.com"
+                                        />
                                         {!usuario?.auth_id && (
                                             <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
                                                 Este usuario aún no tiene acceso al sistema. Asígnele una contraseña para activarlo.

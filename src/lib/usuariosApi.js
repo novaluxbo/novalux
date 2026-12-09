@@ -23,13 +23,13 @@ export const limpiarNombre = (v) =>
 
 export const escaparILike = (s) => String(s).replace(/[\\%_]/g, '\\$&')
 
-// Correo interno cuando el usuario no tiene uno real
-export function emailPara(nombre, dominio = 'usuarios.interno') {
+// Correo interno cuando el usuario no tiene uno real.
+// Formato: nombre@dominio (ej: daniel@novalux.com)
+export function emailPara(nombre, dominio = 'novalux.com') {
     const base = String(nombre)
-        .normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') || 'usuario'
-    const azar = Math.random().toString(36).slice(2, 8)
-    return `${base}.${azar}@${dominio}`
+    return `${base}@${dominio}`
 }
 
 function validarEmail(v) {
@@ -77,6 +77,11 @@ export function validarCambios(b) {
         const nombre = limpiarNombre(b.nombre)
         if (!nombre || nombre.length > 60) return { error: 'El nombre es obligatorio (máximo 60 caracteres)' }
         c.nombre = nombre
+    }
+    if (b && 'email' in b) {
+        const email = validarEmail(b.email)
+        if (email.error) return { error: email.error }
+        c.email = email.valor
     }
     if (b && 'rol_id' in b) {
         const rol_id = entero(b.rol_id)

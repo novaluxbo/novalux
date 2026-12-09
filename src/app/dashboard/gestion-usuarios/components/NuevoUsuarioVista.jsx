@@ -265,6 +265,11 @@ export default function NuevoUsuarioVista({ onCancelar, onUsuarioCreado, crearUs
                                             className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500"
                                             placeholder="Si lo deja vacío se genera uno interno"
                                         />
+                                        {!formData.email && formData.nombre.trim() && (
+                                            <p className="text-xs text-emerald-600 mt-1">
+                                                Se generará: <span className="font-medium">{formData.nombre.trim().toLowerCase().replace(/\s+/g, '.')}@novalux.com</span>
+                                            </p>
+                                        )}
                                     </div>
 
                                     <div className="space-y-4">

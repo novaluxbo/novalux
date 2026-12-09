@@ -49,11 +49,8 @@ export default function LoginForm() {
             toast.error("Por favor completa todos los campos");
             return;
         }
-
-        // AuthContext detecta el inicio de sesión y el useEffect de arriba redirige.
-        // Los errores se muestran en el recuadro bajo el formulario.
-        const usuario = await hookLogin(nombre, password);
-        if (usuario) toast.success(`¡Bienvenid@ ${usuario.nombre}! 🎉`);
+        const res = await hookLogin(nombre, password);
+        if (res) toast.success('¡Bienvenid@! 🎉');
     };
 
     // 🖼️ Las 6 imágenes de bienestar
@@ -151,27 +148,27 @@ export default function LoginForm() {
                             autoComplete="off"
                             noValidate
                         >
-                            {/* Usuario */}
+                            {/* Usuario / Email */}
                             <motion.div variants={itemVariants}>
                                 <label className="block text-sm font-medium text-emerald-800 mb-3">
                                     <div className="flex items-center gap-2">
                                         <User className="w-4 h-4 text-emerald-600" />
-                                        Usuario
+                                        Usuario o correo
                                     </div>
                                 </label>
                                 <div className="relative">
                                     <input
                                         type="text"
-                                        placeholder="Ingresa tu nombre de usuario"
+                                        placeholder="Tu nombre o correo (ej: daniel)"
                                         value={nombre}
                                         onChange={(e) => { setNombre(e.target.value); if (error) clearError(); }}
                                         className="w-full px-4 py-3 pl-11 text-emerald-950 border border-emerald-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all bg-emerald-50"
                                         disabled={loginLoading}
-                                        autoComplete="off"
+                                        autoComplete="username"
                                         autoCapitalize="off"
                                         autoCorrect="off"
                                         spellCheck="false"
-                                        name="username-new"
+                                        name="username"
                                         id="username-field"
                                     />
                                     <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-emerald-500 w-5 h-5" />

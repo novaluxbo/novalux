@@ -2,46 +2,44 @@
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
-// Escapa los comodines de ILIKE (% y _)
-const escaparILike = (str) => str.replace(/[%_]/g, '\\$&')
+const DOMINIO_DEFAULT = 'novalux.com'
+
+// Si el texto no tiene @, se asume nombre y se completa con el dominio interno
+const resolverEmail = (texto) => {
+    const t = texto.trim()
+    if (!t) return ''
+    if (t.includes('@')) return t
+    return `${t}@${DOMINIO_DEFAULT}`
+}
 
 export const useLogin = () => {
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState(null)
 
-    const login = async (nombre, password) => {
+    const login = async (identificador, password) => {
         setLoading(true)
         setError(null)
 
         try {
-            if (!nombre?.trim() || !password) {
+            if (!identificador?.trim() || !password) {
                 throw new Error('Usuario y contraseña son obligatorios')
             }
 
+            const email = resolverEmail(identificador)
             const supabase = createClient()
 
-            // PENDIENTE (seguridad): esta consulta se hace sin sesión
-            const { data: usuarios, error: userError } = await supabase
-                .from('usuarios')
-                .select('nombre, email')
-                .ilike('nombre', escaparILike(nombre.trim()))
-                .eq('activo', true)
+            const { data, error: authError } = await supabase.auth.signInWithPassword({
+                email,
+                password,
+            })
 
-            if (userError) throw new Error('Error al buscar usuario')
-            if (!usuarios?.length) throw new Error('Usuario o contraseña incorrectos')
-
-            // Puede haber homónimos: probar con cada email
-            for (const u of usuarios) {
-                if (!u.email) continue
-                const { error: authError } = await supabase.auth.signInWithPassword({
-                    email: u.email,
-                    password,
-                })
-                // El perfil completo lo carga AuthContext (una sola vez)
-                if (!authError) return u
+            if (authError || !data?.user) {
+                // Mensaje genérico: no revelar si el email existe
+                throw new Error('Usuario o contraseña incorrectos')
             }
 
-            throw new Error('Usuario o contraseña incorrectos')
+            // El perfil completo lo carga AuthContext a partir de la sesión
+            return { email }
         } catch (err) {
             setError(err.message || 'Error al iniciar sesión')
             return null
