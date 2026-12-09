@@ -20,7 +20,7 @@ export default function Header() {
         <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-emerald-900 p-3 rounded-xl shadow border border-emerald-800 border-l-[3px] border-l-amber-400"
+            className="sticky top-0 z-30 bg-emerald-900 p-3 rounded-xl shadow border border-emerald-800 border-l-[3px] border-l-amber-400"
         >
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex-1">
