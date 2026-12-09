@@ -158,7 +158,7 @@ const FilaVenta = memo(function FilaVenta({
 });
 
 function GrupoVenta({ grupo, puedeDepositar, puedeAnular, ...handlers }) {
-    const [expandido, setExpandido] = useState(true);
+    const [expandido, setExpandido] = useState(false);
 
     const totalUnidades = grupo.ventas.reduce((a, v) => a + Number(v.cantidad || 0), 0);
     const montoBruto = grupo.ventas.reduce((a, v) => a + Number(v.monto_bruto || 0), 0);

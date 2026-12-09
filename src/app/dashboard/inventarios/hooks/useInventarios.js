@@ -8,7 +8,7 @@ const supabase = createClient();
 export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }) {
     const [productos, setProductos] = useState([]);
     const [fechas, setFechas] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(!!sucursalId);
     const [cerrando, setCerrando] = useState(false);
     const [error, setError] = useState(null);
 

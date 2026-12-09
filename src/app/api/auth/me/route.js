@@ -11,10 +11,9 @@ export async function GET() {
 
     const { usuario } = auth
     const permisos = await obtenerPermisosEfectivos(usuario.id, usuario.rol_id)
-    const { clave, ...usuarioSafe } = usuario
 
     return NextResponse.json({
-        usuario: usuarioSafe,
+        usuario,
         rol: usuario.roles,
         permisos,
     })

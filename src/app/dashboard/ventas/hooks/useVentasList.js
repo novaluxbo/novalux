@@ -55,7 +55,7 @@ function cumpleFiltrosBlandos(v, filtros) {
 export function useVentasList({ currentUser, currentSucursal } = {}) {
     // Ventas crudas que vinieron de la BD (ya paginadas por mes/sucursal)
     const [ventasRaw, setVentasRaw] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(!!currentUser?.id);
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState(null);
     const [hasMore, setHasMore] = useState(true);

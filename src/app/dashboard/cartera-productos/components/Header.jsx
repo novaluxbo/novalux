@@ -1,7 +1,6 @@
 // src/app/dashboard/cartera-productos/components/Header.jsx
 'use client';
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { usePermisos } from '@/hooks/usePermisos';
 import { FaFileExcel, FaSpinner } from 'react-icons/fa';
@@ -16,75 +15,6 @@ export default function Header({
 }) {
     const currentUser = useCurrentUser();
     const { puede } = usePermisos();
-    const [isLoading, setIsLoading] = useState(true);
-
-    useEffect(() => {
-        if (!currentUser) return;
-        setIsLoading(false);
-    }, [currentUser]);
-
-    if (isLoading) {
-        return (
-            <div className="bg-white p-4 sm:p-6 rounded-lg shadow">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 sm:mb-6">
-                    <div className="flex flex-col mx-1 sm:mx-5">
-                        <motion.h1
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            className="text-xl sm:text-2xl font-bold text-emerald-900"
-                        >
-                            Gestión de Productos
-                        </motion.h1>
-                        <motion.p
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ delay: 0.1 }}
-                            className="text-sm sm:text-base text-emerald-700 font-semibold"
-                        >
-                            Sucursal: {sucursalSeleccionada?.nombre || 'Seleccionando...'}
-                        </motion.p>
-                        <motion.p
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ delay: 0.2 }}
-                            className="text-sm sm:text-base text-emerald-700 font-semibold"
-                        >
-                            Usuario: {currentUser?.nombre || 'Cargando...'}
-                        </motion.p>
-                        <motion.p
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ delay: 0.3 }}
-                            className="text-sm sm:text-base text-emerald-700 font-semibold"
-                        >
-                            Rol: {currentUser?.roles?.nombre || 'Cargando...'}
-                        </motion.p>
-                    </div>
-                    <AnimatePresence>
-                        <motion.div
-                            initial={{ scale: 0, opacity: 0, x: -20 }}
-                            animate={{ scale: 1, opacity: 1, x: 0 }}
-                            exit={{ scale: 0, opacity: 0, x: -20 }}
-                            transition={{ duration: 0.3, type: "spring", stiffness: 300, damping: 20 }}
-                            className='flex items-center gap-2'
-                        >
-                            <button
-                                onClick={onNuevoProducto}
-                                disabled={!sucursalSeleccionada}
-                                className="bg-amber-400 hover:bg-amber-300 cursor-pointer text-emerald-950 px-4 sm:px-6 py-2 sm:py-3 rounded-lg text-sm sm:text-base font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                + Nuevo Producto
-                            </button>
-                        </motion.div>
-                    </AnimatePresence>
-                </div>
-                <div className="text-center py-6 sm:py-8">
-                    <div className="animate-spin rounded-full h-6 w-6 sm:h-8 sm:w-8 border-b-2 border-amber-500 mx-auto"></div>
-                    <p className="mt-2 text-sm sm:text-base text-emerald-600">Cargando información...</p>
-                </div>
-            </div>
-        );
-    }
 
     return (
         <motion.div

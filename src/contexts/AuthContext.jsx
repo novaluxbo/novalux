@@ -25,7 +25,9 @@ export function AuthProvider({ children }) {
         const supabase = createClient()
         setUser(null)
         setSessionValid(false)
+
         if (typeof window !== 'undefined') {
+            // Limpieza de claves legacy del login viejo
             ['currentUser', 'jc_currentUser', 'auth_user_id', 'auth_login_timestamp',
                 'jc_auth_user_id', 'jc_auth_login_timestamp', 'jc_auth_user_updated_at',
                 'auth_user_updated_at', 'auth_clave_hash_prefix']
@@ -37,10 +39,11 @@ export function AuthProvider({ children }) {
         } catch (error) {
             console.error('Error cerrando sesión:', error)
         }
+
         if (!silent) toast.success('Sesión cerrada correctamente')
-        if (redirect && typeof window !== 'undefined') {
-            window.location.href = '/login'
-        }
+
+        // ❌ Ya NO redirige aquí: la navegación la hace el componente que llama
+        // (LogoutButton con router.replace, o el dashboard/layout como red de seguridad)
     }, [])
 
     const cargarUsuarioPorAuthId = useCallback(async (authId) => {

@@ -50,7 +50,7 @@ export default function LoginForm() {
             return;
         }
         const res = await hookLogin(nombre, password);
-        if (res) toast.success('¡Bienvenid@! 🎉');
+        if (res) toast.success('¡Bienvenid@! 🎉', { duration: 1500 });
     };
 
     // 🖼️ Las 6 imágenes de bienestar

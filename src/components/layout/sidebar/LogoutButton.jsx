@@ -115,7 +115,7 @@ function LogoutModal({ user, onCancel, onConfirm }) {
 export default function LogoutButton({ isCollapsed }) {
     const { logout, user } = useAuth()
     const [isModalOpen, setIsModalOpen] = useState(false)
-
+    const router = useRouter()
     const openModal = () => setIsModalOpen(true)
     const closeModal = () => setIsModalOpen(false)
 
@@ -128,14 +128,15 @@ export default function LogoutButton({ isCollapsed }) {
         })
 
         try {
-            await logout()
+            await logout(true)  // silent: sin toast interno, el de aquí manda
+        } catch (error) {
+            console.error('Error en logout:', error)
+        } finally {
             toast.success(`¡Hasta pronto ${user?.nombre || ''}! 👋`, {
                 id: loadingToast,
                 duration: 1500,
             })
-            // ⚠️ No hace falta router.push: logout() ya redirige a /login
-        } catch (error) {
-            toast.error('Error al cerrar sesión', { id: loadingToast })
+            router.replace('/login')   // ✅ navegación suave, sin recarga
         }
     }
 

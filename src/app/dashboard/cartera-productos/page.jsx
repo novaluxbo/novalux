@@ -93,7 +93,9 @@ export default function CarteraProductos() {
 
             <FiltroProductos
                 productos={productos}
-                sucursalSeleccionada={sucursalSeleccionada}
+                filtro={filtro}
+                categoriaFiltro={categoriaFiltro}
+                soloActivos={soloActivos}
                 onFiltroChange={setFiltro}
                 onCategoriaChange={setCategoriaFiltro}
                 onSoloActivosChange={setSoloActivos}

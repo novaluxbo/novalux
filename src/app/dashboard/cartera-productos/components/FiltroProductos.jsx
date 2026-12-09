@@ -1,22 +1,17 @@
-// src/app/dashboard/gestion-productos/components/FiltroProductos.jsx
-import React, { useState, useEffect } from 'react';
+// src/app/dashboard/cartera-productos/components/FiltroProductos.jsx
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const FiltroProductos = ({
     productos,
-    sucursalSeleccionada,
+    filtro,
+    categoriaFiltro,
+    soloActivos,
     onFiltroChange,
     onCategoriaChange,
     onSoloActivosChange,
 }) => {
-    const [filtro, setFiltro] = useState('');
-    const [categoriaFiltro, setCategoriaFiltro] = useState('');
-    const [soloActivos, setSoloActivos] = useState(true);
-
-    useEffect(() => {
-        onSoloActivosChange(true);
-    }, []);
-
+    // Sin estado local: todo lo controla el padre
     const categoriasUnicas = Array.from(
         new Set(
             productos
@@ -25,35 +20,17 @@ const FiltroProductos = ({
         )
     ).map(c => JSON.parse(c));
 
-    const manejarCambioBusqueda = (e) => {
-        const value = e.target.value;
-        setFiltro(value);
-        onFiltroChange(value);
-    };
+    const manejarCambioBusqueda = (e) => onFiltroChange(e.target.value);
+    const limpiarBusqueda = () => onFiltroChange('');
 
-    const limpiarBusqueda = () => {
-        setFiltro('');
-        onFiltroChange('');
-    };
-
-    const manejarCambioCategoria = (e) => {
-        const value = e.target.value;
-        setCategoriaFiltro(value);
-        onCategoriaChange(value);
-    };
+    const manejarCambioCategoria = (e) => onCategoriaChange(e.target.value);
 
     const limpiarFiltros = () => {
-        setFiltro('');
-        setCategoriaFiltro('');
         onFiltroChange('');
         onCategoriaChange('');
     };
 
-    const manejarSoloActivosToggle = () => {
-        const newValue = !soloActivos;
-        setSoloActivos(newValue);
-        onSoloActivosChange(newValue);
-    };
+    const manejarSoloActivosToggle = () => onSoloActivosChange(!soloActivos);
 
     const mostrarBotonLimpiar = filtro || categoriaFiltro;
 
