@@ -35,6 +35,12 @@ export async function PATCH(request, { params }) {
         .maybeSingle()
     if (!actual) return fallo('El usuario no existe', 404)
 
+    // 🔒 Protección del admin principal: nadie más puede modificarlo
+    const ADMIN_PRINCIPAL_ID = Number(process.env.ADMIN_PRINCIPAL_ID || 1)
+    if (actual.id === ADMIN_PRINCIPAL_ID && guard.usuario.id !== ADMIN_PRINCIPAL_ID) {
+        return fallo('No se puede modificar al administrador principal', 403)
+    }
+
     // Rol resultante
     let nombreRol = actual.roles?.nombre
     if (c.rol_id !== undefined && c.rol_id !== actual.rol_id) {

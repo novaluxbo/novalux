@@ -124,18 +124,14 @@ export default function Header({ onNuevaSucursal }) {
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2">
                     <motion.button
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
                         onClick={onNuevaSucursal}
-                        className="flex items-center gap-2 bg-amber-400 hover:bg-amber-300 cursor-pointer text-emerald-950 px-3 sm:pl-3 sm:pr-4 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold transition-colors"
+                        className="inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer"
                     >
-                        <div className="bg-emerald-950/20 p-1 sm:p-1.5 rounded-full">
-                            <svg className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                            </svg>
-                        </div>
+                        <span className="text-base leading-none">+</span>
                         <span>Nueva Sucursal</span>
                     </motion.button>
                 </div>

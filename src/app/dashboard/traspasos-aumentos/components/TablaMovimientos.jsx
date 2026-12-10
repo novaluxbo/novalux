@@ -15,11 +15,9 @@ const TIPOS_MOSTRAR = ['entrada_stock', 'traslado_sucursal'];
 export default function TablaMovimientos({
     sucursalSeleccionada,
     refreshTrigger,
-    onMovimientoAnulado,
     currentUser,
     puedeAnular,
 }) {
-    const [movimientos, setMovimientos] = useState([]);
     const [movimientosAgrupados, setMovimientosAgrupados] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -189,8 +187,6 @@ export default function TablaMovimientos({
                 es_anulable: mov.estado === 'activo' && mov.tipo_movimiento !== 'anulacion'
             }));
 
-            setMovimientos(movimientosProcesados);
-
             const filtradosPorBusqueda = movimientosProcesados.filter(mov => {
                 if (!busqueda) return true;
                 const b = busqueda.toLowerCase();
@@ -231,7 +227,6 @@ export default function TablaMovimientos({
             if (resultado.success) {
                 toast.success('✅ Movimiento anulado correctamente');
                 await cargarMovimientos();
-                if (onMovimientoAnulado) onMovimientoAnulado(modalAnulacion.movimientoId);
             } else {
                 toast.error(resultado.error || 'Error al anular el movimiento');
             }

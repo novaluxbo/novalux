@@ -5,6 +5,22 @@ import toast from 'react-hot-toast';
 
 const supabase = createClient();
 
+// Extrae un mensaje legible de un error de Supabase o de red
+const extraerMensajeError = (err) => {
+    if (!err) return 'Error desconocido';
+    if (typeof err === 'string') return err;
+    if (err instanceof Error) return err.message;
+    // Error de Supabase: { message, details, hint, code }
+    const partes = [err.message, err.details, err.hint].filter(Boolean);
+    if (partes.length > 0) return partes.join(' · ');
+    if (err.code) return `Error ${err.code}`;
+    try {
+        const s = JSON.stringify(err);
+        if (s && s !== '{}') return s;
+    } catch { /* ignore */ }
+    return 'Error desconocido';
+};
+
 export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }) {
     const [productos, setProductos] = useState([]);
     const [fechas, setFechas] = useState([]);
@@ -17,6 +33,7 @@ export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }
             setProductos([]);
             setFechas([]);
             setLoading(false);
+            setError(null);
             return;
         }
         setLoading(true);
@@ -27,18 +44,32 @@ export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }
                 p_mes: mes,
                 p_sucursal_id: sucursalId,
             });
-            if (rpcErr) throw rpcErr;
+
+            if (rpcErr) {
+                // Log completo para diagnóstico
+                console.error('[useInventarios] RPC error:', {
+                    message: rpcErr.message,
+                    details: rpcErr.details,
+                    hint: rpcErr.hint,
+                    code: rpcErr.code,
+                    raw: rpcErr,
+                });
+                throw new Error(extraerMensajeError(rpcErr));
+            }
 
             let parsed = data;
             if (typeof data === 'string') {
-                try { parsed = JSON.parse(data); } catch (e) { throw new Error('Respuesta inválida'); }
+                try { parsed = JSON.parse(data); } catch (e) {
+                    throw new Error('La respuesta de la RPC no es JSON válido');
+                }
             }
 
             setProductos(parsed?.productos || []);
             setFechas(parsed?.fechas || []);
         } catch (err) {
-            console.error('[useInventarios] Error:', err);
-            setError(err?.message || 'Error desconocido');
+            const mensaje = extraerMensajeError(err);
+            console.error('[useInventarios] Error:', mensaje, err);
+            setError(mensaje);
             toast.error('Error al cargar inventario');
         } finally {
             setLoading(false);
@@ -57,7 +88,7 @@ export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }
                 p_sucursal_id: sucursalId,
                 p_usuario_id: usuarioId,
             });
-            if (rpcErr) throw rpcErr;
+            if (rpcErr) throw new Error(extraerMensajeError(rpcErr));
 
             const filas = Array.isArray(data) ? data : (data || []);
             const errores = filas.filter(r => r.mensaje && String(r.mensaje).startsWith('ERROR'));
@@ -74,7 +105,7 @@ export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }
         } catch (err) {
             console.error('[useInventarios] Error backup:', err);
             toast.error('Error al guardar backup');
-            return { success: false, error: err?.message || 'Error desconocido' };
+            return { success: false, error: extraerMensajeError(err) };
         } finally {
             setCerrando(false);
         }

@@ -26,7 +26,7 @@ export default function Header({ onNuevoUsuario }) {
             initial={{ opacity: 0, y: -40 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3 }}
-            className="bg-emerald-900 p-2 sm:p-3 rounded-xl shadow-md border border-emerald-800 border-l-4 border-l-amber-400 mb-3"
+            className="sticky top-0 z-30 bg-emerald-900 p-2 sm:p-3 rounded-xl shadow-md border border-emerald-800 border-l-4 border-l-amber-400 mb-3"
         >
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex-1 min-w-0">
@@ -100,6 +100,6 @@ export default function Header({ onNuevoUsuario }) {
                     </motion.button>
                 </div>
             </div>
-        </motion.div>
+        </motion.div >
     );
 }

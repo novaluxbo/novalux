@@ -10,12 +10,7 @@ export function useEditCurrentUser() {
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(false);
 
-    /**
-     * Cambia la contraseña del usuario autenticado usando Supabase Auth.
-     * - Valida que la nueva contraseña cumpla requisitos mínimos.
-     * - Usa `supabase.auth.updateUser({ password })`.
-     * - NO toca `usuarios.clave` (legacy, ya no se usa).
-     */
+
     const changePassword = async (claveActual, claveNueva) => {
         if (!currentUser?.id) {
             setError('No hay usuario autenticado');

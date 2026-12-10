@@ -1,11 +1,11 @@
 // src/app/dashboard/inventarios/page.jsx
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSucursal } from '@/contexts/SucursalContext';
 import { usePermisos } from '@/hooks/usePermisos';
-import { Loader2, FileWarning } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Header from './components/Header';
 import TablaInventario from './components/TablaInventario';
@@ -19,7 +19,7 @@ export default function InventariosPage() {
 
     const [mesSeleccionado, setMesSeleccionado] = useState(() => {
         const ahora = new Date();
-        return new Date(ahora.getFullYear(), ahora.getMonth(), 1); // mes actual
+        return new Date(ahora.getFullYear(), ahora.getMonth(), 1);
     });
     const [modalBackup, setModalBackup] = useState(false);
 
@@ -34,6 +34,7 @@ export default function InventariosPage() {
         fechas,
         loading,
         cerrando,
+        error,
         hacerBackup,
         recargar,
         actualizarObservacion,
@@ -76,6 +77,8 @@ export default function InventariosPage() {
                 productos={productos}
                 fechas={fechas}
                 loading={loading}
+                error={error}
+                onReintentar={recargar}
                 puedeCerrar={puedeBackup}
                 onObservacionChange={actualizarObservacion}
             />

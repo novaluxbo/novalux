@@ -1,7 +1,7 @@
 // src/app/dashboard/traspasos-aumentos/page.jsx
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useSucursal } from '@/contexts/SucursalContext';
 import { usePermisos } from '@/hooks/usePermisos';
@@ -41,7 +41,7 @@ export default function ControlTraspasos() {
 
     const handleAgregarStock = async (datosStock) => {
         const resultado = await aumentarStock({
-            ...datosStock, // incluye producto, cantidad, lote, observaciones
+            ...datosStock,
             usuarioId: currentUser?.id,
             sucursalId: sucursalActual?.id,
         });
@@ -77,7 +77,7 @@ export default function ControlTraspasos() {
         const result = await traspasarMultiplesStocks({
             usuarioId: currentUser.id,
             sucursalOrigenId: sucursalActual.id,
-            items, // cada item ya trae producto, lote, cantidad, sucursalDestinoId, observaciones
+            items,
         });
 
         if (result.success) handleRecargar();
@@ -99,12 +99,10 @@ export default function ControlTraspasos() {
                 <Header
                     onRealizarTraspaso={() => setModalTraspasoAbierto(true)}
                     onAgregarStock={() => setModalStockAbierto(true)}
-                    onRecargar={handleRecargar}
                     loading={loading}
                     sucursalSeleccionada={sucursalActual}
                     currentUser={currentUser}
                     puedeCrear={puedeCrear}
-                    puedeAnular={puedeAnular}
                 />
             </div>
 

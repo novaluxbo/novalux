@@ -2,7 +2,7 @@
 'use client';
 
 import { Fragment, useState, useMemo } from 'react';
-import { ChevronDown, ChevronRight, AlertTriangle, Loader2, Package } from 'lucide-react';
+import { ChevronDown, ChevronRight, AlertTriangle, Loader2, Package, RefreshCw } from 'lucide-react';
 import DetalleProducto from './DetalleProducto';
 
 const MAX_FECHAS = 20;
@@ -11,6 +11,8 @@ export default function TablaInventario({
     productos,
     fechas,
     loading,
+    error,
+    onReintentar,
     puedeCerrar,
     onObservacionChange,
 }) {
@@ -73,6 +75,23 @@ export default function TablaInventario({
         );
     }
 
+    if (error) {
+        return (
+            <div className="bg-white rounded-xl border border-red-200 border-l-4 border-l-red-400 min-h-[40vh] flex flex-col items-center justify-center px-4">
+                <AlertTriangle className="w-10 h-10 text-red-400 mb-3" />
+                <p className="text-sm text-red-700 font-medium">No se pudo cargar el inventario</p>
+                <p className="text-xs text-red-500 mt-1 text-center max-w-md">{error}</p>
+                <button
+                    onClick={onReintentar}
+                    className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-600 text-emerald-50 rounded-lg transition-colors font-semibold text-sm"
+                >
+                    <RefreshCw className="w-4 h-4" />
+                    Reintentar
+                </button>
+            </div>
+        );
+    }
+
     if (!productos?.length) {
         return (
             <div className="bg-white rounded-xl border border-emerald-200 border-l-4 border-l-amber-400 min-h-[40vh] flex flex-col items-center justify-center px-4">
@@ -93,24 +112,13 @@ export default function TablaInventario({
                         <tr className="bg-emerald-900">
                             <th className="px-2 py-2.5 text-left font-medium w-8"></th>
                             <th className="px-2 py-2.5 text-left font-medium min-w-[180px]">Producto</th>
-                            <th className="px-2 py-2.5 text-center font-medium bg-emerald-800 border-l border-emerald-700">
-                                Inicial
-                            </th>
-
+                            <th className="px-2 py-2.5 text-center font-medium bg-emerald-800 border-l border-emerald-700">Inicial</th>
                             {columnas.map(c => (
                                 <th key={c.key} className="px-2 py-2.5 text-center font-medium">{c.label}</th>
                             ))}
-
-                            <th className="px-2 py-2.5 text-center font-medium bg-red-800 border-l border-red-700">
-                                Ventas
-                            </th>
-                            <th className="px-2 py-2.5 text-center font-medium bg-amber-700 border-l border-amber-600">
-                                Final
-                            </th>
-
-                            <th className="px-2 py-2.5 text-left font-medium min-w-[200px] border-l border-emerald-700">
-                                Observaciones
-                            </th>
+                            <th className="px-2 py-2.5 text-center font-medium bg-red-800 border-l border-red-700">Ventas</th>
+                            <th className="px-2 py-2.5 text-center font-medium bg-amber-700 border-l border-amber-600">Final</th>
+                            <th className="px-2 py-2.5 text-left font-medium min-w-[200px] border-l border-emerald-700">Observaciones</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-emerald-100">
@@ -126,29 +134,17 @@ export default function TablaInventario({
                                 <Fragment key={prod.producto_id}>
                                     <tr className="hover:bg-amber-50/40 even:bg-emerald-50/20 transition-colors">
                                         <td className="px-2 py-2 text-center">
-                                            <button
-                                                onClick={() => toggleExpandido(prod.producto_id)}
-                                                className="p-1 hover:bg-emerald-100 rounded-md transition-colors"
-                                            >
-                                                {abierto
-                                                    ? <ChevronDown className="w-3.5 h-3.5 text-emerald-700" />
-                                                    : <ChevronRight className="w-3.5 h-3.5 text-emerald-700" />}
+                                            <button onClick={() => toggleExpandido(prod.producto_id)} className="p-1 hover:bg-emerald-100 rounded-md transition-colors">
+                                                {abierto ? <ChevronDown className="w-3.5 h-3.5 text-emerald-700" /> : <ChevronRight className="w-3.5 h-3.5 text-emerald-700" />}
                                             </button>
                                         </td>
                                         <td className="px-2 py-2">
-                                            <div className="font-semibold text-emerald-950 truncate max-w-[180px]">
-                                                {prod.producto_nombre}
-                                            </div>
-                                            <div className="text-[10px] text-emerald-600">
-                                                {prod.producto_codigo} · {prod.categoria_nombre || '—'}
-                                            </div>
+                                            <div className="font-semibold text-emerald-950 truncate max-w-[180px]">{prod.producto_nombre}</div>
+                                            <div className="text-[10px] text-emerald-600">{prod.producto_codigo} · {prod.categoria_nombre || '—'}</div>
                                         </td>
                                         <td className="px-2 py-2 text-center bg-emerald-50/60 border-l border-emerald-100">
-                                            <span className="inline-block min-w-[2.5rem] px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold">
-                                                {prod.stock_inicial ?? 0}
-                                            </span>
+                                            <span className="inline-block min-w-[2.5rem] px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold">{prod.stock_inicial ?? 0}</span>
                                         </td>
-
                                         {columnas.map(c => {
                                             const { aumento, traspaso_entrante } = valorCelda(prod, c);
                                             const tieneAlgo = aumento > 0 || traspaso_entrante > 0;
@@ -156,16 +152,8 @@ export default function TablaInventario({
                                                 <td key={c.key} className="px-2 py-2 text-center">
                                                     {tieneAlgo ? (
                                                         <div className="flex flex-col items-center gap-0.5">
-                                                            {aumento > 0 && (
-                                                                <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-700">
-                                                                    +{aumento}
-                                                                </span>
-                                                            )}
-                                                            {traspaso_entrante > 0 && (
-                                                                <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-700">
-                                                                    +{traspaso_entrante}
-                                                                </span>
-                                                            )}
+                                                            {aumento > 0 && <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-700">+{aumento}</span>}
+                                                            {traspaso_entrante > 0 && <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-700">+{traspaso_entrante}</span>}
                                                         </div>
                                                     ) : (
                                                         <span className="text-emerald-200">—</span>
@@ -173,30 +161,20 @@ export default function TablaInventario({
                                                 </td>
                                             );
                                         })}
-
                                         <td className="px-2 py-2 text-center bg-red-50/60 border-l border-red-100">
                                             {Number(prod.total_ventas) > 0 ? (
-                                                <span className="inline-block min-w-[2.5rem] px-2 py-0.5 rounded-md bg-red-100 text-red-700 font-bold">
-                                                    -{prod.total_ventas}
-                                                </span>
+                                                <span className="inline-block min-w-[2.5rem] px-2 py-0.5 rounded-md bg-red-100 text-red-700 font-bold">-{prod.total_ventas}</span>
                                             ) : (
                                                 <span className="text-emerald-300">0</span>
                                             )}
                                         </td>
-
                                         <td className="px-2 py-2 text-center bg-amber-50/60 border-l border-amber-100">
                                             <div className="flex items-center justify-center gap-1">
-                                                <span className={`inline-block min-w-[2.5rem] px-2 py-0.5 rounded-md font-bold ${hayInconsistencia
-                                                    ? 'bg-amber-200 text-amber-800'
-                                                    : 'bg-amber-100 text-amber-700'
-                                                    }`}>
+                                                <span className={`inline-block min-w-[2.5rem] px-2 py-0.5 rounded-md font-bold ${hayInconsistencia ? 'bg-amber-200 text-amber-800' : 'bg-amber-100 text-amber-700'}`}>
                                                     {finalCalculado}
                                                 </span>
                                                 {hayInconsistencia && (
-                                                    <span
-                                                        className="cursor-help text-amber-600 hover:text-amber-800"
-                                                        title={`Final calculado: ${finalCalculado}\nFinal guardado (backup): ${finalGuardado}\nStock sistema: ${stockSistema}\nDiferencia: ${difFormulaVsSistema > 0 ? '+' : ''}${difFormulaVsSistema}`}
-                                                    >
+                                                    <span className="cursor-help text-amber-600 hover:text-amber-800" title={`Final calculado: ${finalCalculado}\nFinal guardado (backup): ${finalGuardado}\nStock sistema: ${stockSistema}\nDiferencia: ${difFormulaVsSistema > 0 ? '+' : ''}${difFormulaVsSistema}`}>
                                                         <AlertTriangle className="w-3.5 h-3.5" />
                                                     </span>
                                                 )}

@@ -1,3 +1,4 @@
+// src/app/dashboard/gestion-sucursales/components/NuevoSucursal.jsx
 'use client';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -44,7 +45,6 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
         }
 
         try {
-            // ✅ Incluimos activo y usuarioId en el payload
             const result = await createSucursal({
                 ...formData,
                 usuarioId,
@@ -80,12 +80,12 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
 
     const formVariants = {
         hidden: { opacity: 0 },
-        visible: { opacity: 1, transition: { staggerChildren: 0.1, delayChildren: 0.1 } }
+        visible: { opacity: 1, transition: { staggerChildren: 0.05, delayChildren: 0.05 } }
     };
 
     const itemVariants = {
         hidden: { opacity: 0, y: 10 },
-        visible: { opacity: 1, y: 0, transition: { duration: 0.3 } }
+        visible: { opacity: 1, y: 0, transition: { duration: 0.2 } }
     };
 
     return (
@@ -96,32 +96,32 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
                 initial="hidden"
                 animate="visible"
                 exit="exit"
-                className="min-h-screen bg-gradient-to-br from-emerald-50 to-gray-100 p-4 md:p-6"
+                className="bg-gradient-to-br from-emerald-50 to-gray-100 p-3"
             >
-                <div className="max-w-4xl mx-auto">
-                    {/* Header */}
+                <div className="w-full max-w-[1600px] mx-auto">
+                    {/* Header sticky */}
                     <motion.div
                         variants={cardVariants}
-                        className="bg-emerald-900 rounded-2xl shadow-xl border border-emerald-800 border-l-4 border-l-amber-400 p-6 mb-6"
+                        className="sticky top-0 z-30 bg-emerald-900 rounded-2xl shadow-xl border border-emerald-800 border-l-4 border-l-amber-400 p-3 mb-3"
                     >
                         <div className="flex items-center justify-between">
-                            <div className="flex items-center space-x-4">
+                            <div className="flex items-center space-x-3">
                                 <motion.div
                                     whileHover={{ rotate: 360 }}
                                     transition={{ duration: 0.5 }}
-                                    className="p-3 bg-amber-400 rounded-xl"
+                                    className="p-2 bg-amber-400 rounded-xl"
                                 >
-                                    <PlusCircleIcon className="h-8 w-8 text-emerald-950" />
+                                    <PlusCircleIcon className="h-6 w-6 text-emerald-950" />
                                 </motion.div>
                                 <div>
                                     <motion.h1
                                         initial={{ opacity: 0, x: -20 }}
                                         animate={{ opacity: 1, x: 0 }}
-                                        className="text-2xl font-bold text-emerald-50"
+                                        className="text-xl font-bold text-emerald-50"
                                     >
                                         Nueva Sucursal
                                     </motion.h1>
-                                    <p className="text-emerald-200 mt-1">
+                                    <p className="text-emerald-200 text-xs mt-0.5">
                                         Complete los datos de la sucursal
                                     </p>
                                 </div>
@@ -130,9 +130,9 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
                                 whileHover={{ scale: 1.1, rotate: 90 }}
                                 whileTap={{ scale: 0.9 }}
                                 onClick={onCancelar}
-                                className="p-2 hover:bg-emerald-800 rounded-full transition-colors"
+                                className="p-1.5 hover:bg-emerald-800 rounded-full transition-colors"
                             >
-                                <XMarkIcon className="h-6 w-6 text-emerald-200" />
+                                <XMarkIcon className="h-5 w-5 text-emerald-200" />
                             </motion.button>
                         </div>
                     </motion.div>
@@ -144,11 +144,11 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
                                 initial={{ opacity: 0, y: -20 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: -20 }}
-                                className="mb-6"
+                                className="mb-3"
                             >
-                                <div className="p-4 bg-gradient-to-r from-red-50 to-red-100 border border-red-200 rounded-xl shadow-sm">
+                                <div className="p-3 bg-gradient-to-r from-red-50 to-red-100 border border-red-200 rounded-xl shadow-sm">
                                     <div className="flex items-center">
-                                        <ExclamationTriangleIcon className="h-5 w-5 text-red-500 mr-2" />
+                                        <ExclamationTriangleIcon className="h-4 w-4 text-red-500 mr-2" />
                                         <p className="text-red-700 text-sm font-medium">{error}</p>
                                     </div>
                                 </div>
@@ -159,11 +159,11 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
                                 initial={{ opacity: 0, y: -20 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: -20 }}
-                                className="mb-6"
+                                className="mb-3"
                             >
-                                <div className="p-4 bg-gradient-to-r from-emerald-50 to-emerald-100 border border-emerald-200 rounded-xl shadow-sm">
+                                <div className="p-3 bg-gradient-to-r from-emerald-50 to-emerald-100 border border-emerald-200 rounded-xl shadow-sm">
                                     <div className="flex items-center">
-                                        <CheckCircleIcon className="h-5 w-5 text-emerald-500 mr-2" />
+                                        <CheckCircleIcon className="h-4 w-4 text-emerald-500 mr-2" />
                                         <p className="text-emerald-700 text-sm font-medium">{success}</p>
                                     </div>
                                 </div>
@@ -174,18 +174,18 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
                     {/* Formulario */}
                     <motion.div
                         variants={cardVariants}
-                        className="bg-white rounded-2xl shadow-xl border border-emerald-200 p-6"
+                        className="bg-white rounded-2xl shadow-xl border border-emerald-200 p-4"
                     >
                         <motion.form
                             variants={formVariants}
                             initial="hidden"
                             animate="visible"
                             onSubmit={handleSubmit}
-                            className="space-y-8"
+                            className="space-y-4"
                         >
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                                 <motion.div variants={itemVariants}>
-                                    <label className="block text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                                    <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center">
                                         <BuildingOfficeIcon className="h-4 w-4 mr-2 text-emerald-500" />
                                         Nombre *
                                     </label>
@@ -197,13 +197,13 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
                                         value={formData.nombre}
                                         onChange={handleChange}
                                         required
-                                        className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500"
+                                        className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500 text-sm"
                                         placeholder="Ej: Sucursal Centro"
                                     />
                                 </motion.div>
 
                                 <motion.div variants={itemVariants}>
-                                    <label className="block text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                                    <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center">
                                         <MapPinIcon className="h-4 w-4 mr-2 text-emerald-500" />
                                         Dirección
                                     </label>
@@ -214,13 +214,13 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
                                         name="direccion"
                                         value={formData.direccion}
                                         onChange={handleChange}
-                                        className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500"
+                                        className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500 text-sm"
                                         placeholder="Ej: Calle Principal #123"
                                     />
                                 </motion.div>
 
                                 <motion.div variants={itemVariants} className="lg:col-span-2">
-                                    <label className="block text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                                    <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center">
                                         <PhoneIcon className="h-4 w-4 mr-2 text-emerald-500" />
                                         Teléfono
                                     </label>
@@ -231,13 +231,13 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
                                         name="telefono"
                                         value={formData.telefono}
                                         onChange={handleChange}
-                                        className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500"
+                                        className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-gray-900 transition-all duration-200 placeholder:text-gray-500 text-sm"
                                         placeholder="Ej: +52 33 1234 5678"
                                     />
                                 </motion.div>
 
                                 <motion.div variants={itemVariants} className="lg:col-span-2">
-                                    <div className="flex items-center p-4 bg-gradient-to-r from-emerald-50 to-emerald-100 rounded-xl border border-emerald-200">
+                                    <div className="flex items-center p-3 bg-gradient-to-r from-emerald-50 to-emerald-100 rounded-lg border border-emerald-200">
                                         <div className="relative">
                                             <input
                                                 type="checkbox"
@@ -266,14 +266,14 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
 
                             <motion.div
                                 variants={itemVariants}
-                                className="flex justify-end space-x-4 pt-8 border-t border-gray-200"
+                                className="flex justify-end space-x-3 pt-3 border-t border-gray-200"
                             >
                                 <motion.button
                                     type="button"
                                     whileHover={{ scale: 1.05, x: -5 }}
                                     whileTap={{ scale: 0.95 }}
                                     onClick={onCancelar}
-                                    className="px-6 py-3 text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 transition-all duration-200 font-medium cursor-pointer"
+                                    className="px-5 py-2 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 transition-all duration-200 font-medium cursor-pointer text-sm"
                                 >
                                     Cancelar
                                 </motion.button>
@@ -282,14 +282,14 @@ export default function NuevoSucursal({ onCancelar, onSucursalCreada, createSucu
                                     disabled={loading}
                                     whileHover={!loading ? { scale: 1.05 } : {}}
                                     whileTap={!loading ? { scale: 0.95 } : {}}
-                                    className="px-6 py-3 bg-amber-400 hover:bg-amber-300 text-emerald-950 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-semibold shadow-md hover:shadow-lg cursor-pointer"
+                                    className="px-5 py-2 bg-amber-400 hover:bg-amber-300 text-emerald-950 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-semibold shadow-md hover:shadow-lg cursor-pointer text-sm"
                                 >
                                     {loading ? (
                                         <div className="flex items-center justify-center">
                                             <motion.div
                                                 animate={{ rotate: 360 }}
                                                 transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                                                className="w-5 h-5 border-2 border-emerald-950 border-t-transparent rounded-full mr-2"
+                                                className="w-4 h-4 border-2 border-emerald-950 border-t-transparent rounded-full mr-2"
                                             />
                                             Creando...
                                         </div>

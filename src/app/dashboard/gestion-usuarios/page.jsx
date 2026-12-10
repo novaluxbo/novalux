@@ -66,9 +66,11 @@ export default function GestionUsuarios() {
 
     return (
         <div className="min-h-screen bg-gray-50 p-3">
-            <Header onNuevoUsuario={handleNuevoUsuario} />
-            <div className="max-w-7xl mx-auto">
-                {renderVista()}
+            <div className="max-w-[1600px] w-full mx-auto">
+                <Header onNuevoUsuario={handleNuevoUsuario} />
+                <div className="w-full">
+                    {renderVista()}
+                </div>
             </div>
         </div>
     );
