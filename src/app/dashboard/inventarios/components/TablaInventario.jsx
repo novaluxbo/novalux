@@ -56,6 +56,8 @@ export default function TablaInventario({
         setExpandidos(prev => ({ ...prev, [id]: !prev[id] }));
     };
 
+    // ✅ Ahora el stock_inicial viene de la RPC (con lógica de mes anterior cerrado).
+    //    No se calcula en el frontend.
     const calcularFinal = (prod) => {
         const inicial = Number(prod.stock_inicial) || 0;
         const aumentos = Number(prod.total_aumentos) || 0;
@@ -125,10 +127,7 @@ export default function TablaInventario({
                         {productos.map((prod) => {
                             const abierto = expandidos[prod.producto_id];
                             const finalCalculado = calcularFinal(prod);
-                            const finalGuardado = Number(prod.stock_final) || 0;
                             const stockSistema = Number(prod.stock_sistema) || 0;
-                            const difFormulaVsSistema = finalCalculado - stockSistema;
-                            const hayInconsistencia = prod.tiene_backup && Math.abs(difFormulaVsSistema) > 0;
 
                             return (
                                 <Fragment key={prod.producto_id}>
@@ -143,7 +142,9 @@ export default function TablaInventario({
                                             <div className="text-[10px] text-emerald-600">{prod.producto_codigo} · {prod.categoria_nombre || '—'}</div>
                                         </td>
                                         <td className="px-2 py-2 text-center bg-emerald-50/60 border-l border-emerald-100">
-                                            <span className="inline-block min-w-[2.5rem] px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold">{prod.stock_inicial ?? 0}</span>
+                                            <span className="inline-block min-w-[2.5rem] px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold">
+                                                {prod.stock_inicial ?? 0}
+                                            </span>
                                         </td>
                                         {columnas.map(c => {
                                             const { aumento, traspaso_entrante } = valorCelda(prod, c);
@@ -170,14 +171,9 @@ export default function TablaInventario({
                                         </td>
                                         <td className="px-2 py-2 text-center bg-amber-50/60 border-l border-amber-100">
                                             <div className="flex items-center justify-center gap-1">
-                                                <span className={`inline-block min-w-[2.5rem] px-2 py-0.5 rounded-md font-bold ${hayInconsistencia ? 'bg-amber-200 text-amber-800' : 'bg-amber-100 text-amber-700'}`}>
+                                                <span className="inline-block min-w-[2.5rem] px-2 py-0.5 rounded-md bg-amber-100 text-amber-700 font-bold">
                                                     {finalCalculado}
                                                 </span>
-                                                {hayInconsistencia && (
-                                                    <span className="cursor-help text-amber-600 hover:text-amber-800" title={`Final calculado: ${finalCalculado}\nFinal guardado (backup): ${finalGuardado}\nStock sistema: ${stockSistema}\nDiferencia: ${difFormulaVsSistema > 0 ? '+' : ''}${difFormulaVsSistema}`}>
-                                                        <AlertTriangle className="w-3.5 h-3.5" />
-                                                    </span>
-                                                )}
                                             </div>
                                         </td>
                                         <td className="px-2 py-2 border-l border-emerald-100">

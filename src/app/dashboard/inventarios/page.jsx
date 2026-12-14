@@ -10,6 +10,8 @@ import toast from 'react-hot-toast';
 import Header from './components/Header';
 import TablaInventario from './components/TablaInventario';
 import ModalBackup from './components/ModalBackup';
+import ModalVerBackup from './components/ModalVerBackup';
+import ModalDeshacerBackup from './components/ModalDeshacerBackup';   // 👈 NUEVO
 import { useInventarios } from './hooks/useInventarios';
 
 export default function InventariosPage() {
@@ -22,6 +24,8 @@ export default function InventariosPage() {
         return new Date(ahora.getFullYear(), ahora.getMonth(), 1);
     });
     const [modalBackup, setModalBackup] = useState(false);
+    const [modalVerBackup, setModalVerBackup] = useState(false);
+    const [modalDeshacerBackup, setModalDeshacerBackup] = useState(false);   // 👈 NUEVO
 
     const puedeLeer = puede('inventarios.leer');
     const puedeBackup = puede('inventarios.cerrar');
@@ -34,8 +38,10 @@ export default function InventariosPage() {
         fechas,
         loading,
         cerrando,
+        deshaciendo,        // 👈 NUEVO
         error,
         hacerBackup,
+        deshacerBackup,     // 👈 NUEVO
         recargar,
         actualizarObservacion,
     } = useInventarios({
@@ -54,6 +60,16 @@ export default function InventariosPage() {
         }
     };
 
+    // 👇 NUEVO: handler para deshacer backup
+    const handleDeshacerBackup = async () => {
+        const res = await deshacerBackup({ anio, mes });
+        if (res?.success) {
+            setModalDeshacerBackup(false);
+        } else if (res?.error) {
+            toast.error(res.error);
+        }
+    };
+
     if (permisosLoading || sucursalLoading) {
         return <div className="min-h-[60vh] flex items-center justify-center"><Loader2 className="w-8 h-8 text-emerald-600 animate-spin" /></div>;
     }
@@ -67,6 +83,8 @@ export default function InventariosPage() {
                 setMesSeleccionado={setMesSeleccionado}
                 sucursal={sucursalSeleccionada}
                 onAbrirBackup={() => setModalBackup(true)}
+                onVerBackup={() => setModalVerBackup(true)}
+                onDeshacerBackup={() => setModalDeshacerBackup(true)}   // 👈 NUEVO
                 onRecargar={recargar}
                 loading={loading}
                 puedeBackup={puedeBackup}
@@ -88,6 +106,26 @@ export default function InventariosPage() {
                 onCerrar={() => setModalBackup(false)}
                 onConfirmar={handleBackup}
                 cerrando={cerrando}
+                anio={anio}
+                mes={mes}
+                sucursal={sucursalSeleccionada}
+            />
+
+            <ModalVerBackup
+                abierto={modalVerBackup}
+                onCerrar={() => setModalVerBackup(false)}
+                anio={anio}
+                mes={mes}
+                sucursalId={sucursalSeleccionada?.id}
+                sucursalNombre={sucursalSeleccionada?.nombre}
+            />
+
+            {/* 👇 NUEVO: modal de deshacer backup */}
+            <ModalDeshacerBackup
+                abierto={modalDeshacerBackup}
+                onCerrar={() => setModalDeshacerBackup(false)}
+                onConfirmar={handleDeshacerBackup}
+                deshaciendo={deshaciendo}
                 anio={anio}
                 mes={mes}
                 sucursal={sucursalSeleccionada}

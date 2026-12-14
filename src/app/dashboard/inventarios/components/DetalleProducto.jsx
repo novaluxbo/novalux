@@ -17,8 +17,7 @@ const Item = ({ icon: Icon, label, value, color = 'text-emerald-900', bg = 'bg-w
 
 export default function DetalleProducto({ producto, finalCalculado }) {
     const p = producto;
-    const finalGuardado = Number(p.stock_final) || 0;
-    const final = finalCalculado ?? finalGuardado;
+    const final = finalCalculado ?? 0;
     const ajustes = Number(p.total_ajustes) || 0;
 
     return (

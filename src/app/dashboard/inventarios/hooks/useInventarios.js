@@ -5,12 +5,10 @@ import toast from 'react-hot-toast';
 
 const supabase = createClient();
 
-// Extrae un mensaje legible de un error de Supabase o de red
 const extraerMensajeError = (err) => {
     if (!err) return 'Error desconocido';
     if (typeof err === 'string') return err;
     if (err instanceof Error) return err.message;
-    // Error de Supabase: { message, details, hint, code }
     const partes = [err.message, err.details, err.hint].filter(Boolean);
     if (partes.length > 0) return partes.join(' · ');
     if (err.code) return `Error ${err.code}`;
@@ -26,6 +24,7 @@ export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }
     const [fechas, setFechas] = useState([]);
     const [loading, setLoading] = useState(!!sucursalId);
     const [cerrando, setCerrando] = useState(false);
+    const [deshaciendo, setDeshaciendo] = useState(false);   // 👈 NUEVO
     const [error, setError] = useState(null);
 
     const cargar = useCallback(async () => {
@@ -46,13 +45,9 @@ export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }
             });
 
             if (rpcErr) {
-                // Log completo para diagnóstico
                 console.error('[useInventarios] RPC error:', {
-                    message: rpcErr.message,
-                    details: rpcErr.details,
-                    hint: rpcErr.hint,
-                    code: rpcErr.code,
-                    raw: rpcErr,
+                    message: rpcErr.message, details: rpcErr.details,
+                    hint: rpcErr.hint, code: rpcErr.code, raw: rpcErr,
                 });
                 throw new Error(extraerMensajeError(rpcErr));
             }
@@ -83,8 +78,7 @@ export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }
         setCerrando(true);
         try {
             const { data, error: rpcErr } = await supabase.rpc('cerrar_mes_inventario', {
-                p_anio: a,
-                p_mes: m,
+                p_anio: a, p_mes: m,
                 p_sucursal_id: sucursalId,
                 p_usuario_id: usuarioId,
             });
@@ -110,6 +104,42 @@ export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }
             setCerrando(false);
         }
     }, [puedeCerrar, sucursalId, usuarioId, anio, mes, cargar]);
+
+    // 👇 NUEVO: deshacer backup (borra snapshots + inventarios_mensuales)
+    const deshacerBackup = useCallback(async ({ anio: a, mes: m }) => {
+        if (!puedeCerrar) return { success: false, error: 'Sin permiso' };
+        setDeshaciendo(true);
+        try {
+            // 1) Borrar snapshots primero (por la FK)
+            const { error: errSnap } = await supabase
+                .from('inventarios_snapshots')
+                .delete()
+                .eq('anio', a)
+                .eq('mes', m)
+                .eq('sucursal_id', sucursalId);
+            if (errSnap) throw errSnap;
+
+            // 2) Borrar inventarios_mensuales
+            const { error: errInv } = await supabase
+                .from('inventarios_mensuales')
+                .delete()
+                .eq('anio', a)
+                .eq('mes', m)
+                .eq('sucursal_id', sucursalId);
+            if (errInv) throw errInv;
+
+            toast.success(`Backup del mes ${m}/${a} eliminado. Mes reabierto.`);
+
+            if (a === anio && m === mes) await cargar();
+            return { success: true };
+        } catch (err) {
+            console.error('[useInventarios] Error deshacer backup:', err);
+            toast.error('Error al deshacer backup');
+            return { success: false, error: extraerMensajeError(err) };
+        } finally {
+            setDeshaciendo(false);
+        }
+    }, [puedeCerrar, sucursalId, anio, mes, cargar]);
 
     const actualizarObservacion = useCallback(async (productoId, texto) => {
         setProductos(prev => prev.map(p =>
@@ -137,8 +167,10 @@ export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }
         fechas,
         loading,
         cerrando,
+        deshaciendo,        // 👈 NUEVO
         error,
         hacerBackup,
+        deshacerBackup,     // 👈 NUEVO
         recargar: cargar,
         actualizarObservacion,
     };
