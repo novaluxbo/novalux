@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Search, Loader2, ShoppingCart, Trash2, AlertCircle, Flame } from 'lucide-react';
+import { X, Search, Loader2, ShoppingCart, Trash2, AlertCircle, Flame, Minus, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { createClient } from '@/lib/supabase/client';
 import ClienteSearch from './ClienteSearch';
@@ -35,6 +35,10 @@ const searchListVariants = {
 
 const PAGE_SIZE = 20;
 
+// Clases para quitar las flechas de los inputs numéricos
+const numberInputClass =
+    '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none';
+
 export default function ModalNuevaVenta({
     abierto,
     onCerrar,
@@ -44,7 +48,7 @@ export default function ModalNuevaVenta({
 }) {
     const [cliente, setCliente] = useState(null);
     const [tipoCliente, setTipoCliente] = useState('Cliente Final');
-    const [metodoPago, setMetodoPago] = useState('efectivo');
+    const [metodoPago, setMetodoPago] = useState('transferencia');
     const [comprobante, setComprobante] = useState(null);
     const [notaCabecera, setNotaCabecera] = useState('');
 
@@ -65,7 +69,7 @@ export default function ModalNuevaVenta({
     const [creando, setCreando] = useState(false);
 
     const [rankingIds, setRankingIds] = useState([]);
-    const [stocks, setStocks] = useState({}); // { producto_id: stock_total_de_lotes_activos }
+    const [stocks, setStocks] = useState({});
 
     const listRef = useRef(null);
     const loadMoreRef = useRef(null);
@@ -81,7 +85,7 @@ export default function ModalNuevaVenta({
         if (!abierto) return;
         setCliente(null);
         setTipoCliente('Cliente Final');
-        setMetodoPago('efectivo');
+        setMetodoPago('transferencia');
         setComprobante(null);
         setNotaCabecera('');
         setBusqueda('');
@@ -99,8 +103,6 @@ export default function ModalNuevaVenta({
     }, [abierto]);
 
     // ✅ FIX: Cargar stock de la sucursal al abrir
-    //    - Filtra por activo = true (consistente con inventarios)
-    //    - SUMA por producto (antes sobrescribía, mostrando solo el último lote)
     useEffect(() => {
         if (!abierto || !currentSucursal?.id) return;
         let cancel = false;
@@ -109,7 +111,7 @@ export default function ModalNuevaVenta({
                 .from('productos_stock')
                 .select('producto_id, stock_actual')
                 .eq('sucursal_id', currentSucursal.id)
-                .eq('activo', true);   // 👈 solo lotes activos
+                .eq('activo', true);
             if (error) {
                 console.error('Error cargando stock:', error);
                 return;
@@ -117,7 +119,6 @@ export default function ModalNuevaVenta({
             if (cancel) return;
             const map = {};
             (data || []).forEach(s => {
-                // 👈 sumar, no sobrescribir
                 map[s.producto_id] = (map[s.producto_id] || 0) + (s.stock_actual || 0);
             });
             setStocks(map);
@@ -320,6 +321,19 @@ export default function ModalNuevaVenta({
     const brutoLinea = +(cantidadNum * precioNum).toFixed(2);
     const totalLinea = +(brutoLinea - descuentoNum).toFixed(2);
 
+    // Handlers para +/- cantidad
+    const maxDisponible = productoSel ? stockDisponible(productoSel.id) : 0;
+
+    const decrementarCantidad = () => {
+        const actual = Math.floor(cantidadNum) || 0;
+        if (actual > 1) setCantidad(String(actual - 1));
+    };
+
+    const incrementarCantidad = () => {
+        const actual = Math.floor(cantidadNum) || 0;
+        if (actual < maxDisponible) setCantidad(String(actual + 1));
+    };
+
     const agregarAlCarrito = () => {
         if (!productoSel) return;
         if (cantidadNum <= 0) { toast.error('Cantidad inválida'); return; }
@@ -466,8 +480,8 @@ export default function ModalNuevaVenta({
                                             onChange={(e) => setMetodoPago(e.target.value)}
                                             className="w-full text-sm text-gray-900 border border-emerald-300 rounded px-2 py-1.5 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400 focus:border-emerald-400"
                                         >
-                                            <option value="efectivo">Efectivo</option>
                                             <option value="transferencia">Transferencia</option>
+                                            <option value="efectivo">Efectivo</option>
                                         </select>
                                     </div>
                                 </div>
@@ -491,64 +505,97 @@ export default function ModalNuevaVenta({
                             <div ref={listRef} className="flex-1 overflow-y-auto p-2">
                                 {productoSel ? (
                                     <div className="space-y-2 bg-emerald-50/60 border border-emerald-200 rounded-lg p-3">
-                                        <div className="flex justify-between items-start">
-                                            <div>
-                                                <p className="font-semibold text-sm text-gray-900">{productoSel.nombre}</p>
-                                                <p className="text-xs text-emerald-700">{productoSel.codigo} · {productoSel.categorias?.nombre}</p>
-                                                <p className="text-xs font-medium text-emerald-700 mt-0.5">
-                                                    Stock disponible: {stockDisponible(productoSel.id)}
-                                                </p>
-                                            </div>
+                                        {/* 👇 Título "Producto seleccionado" + X */}
+                                        <div className="flex justify-between items-center">
+                                            <h3 className="font-semibold text-sm text-emerald-900">
+                                                Producto seleccionado
+                                            </h3>
                                             <button
                                                 onClick={() => setProductoSel(null)}
                                                 className="text-red-500 hover:text-red-700"
+                                                title="Cancelar selección"
                                             >
                                                 <X className="w-4 h-4" />
                                             </button>
                                         </div>
 
-                                        <div className="grid grid-cols-3 gap-2">
+                                        {/* Datos del producto */}
+                                        <div>
+                                            <p className="font-semibold text-base text-gray-900">
+                                                {productoSel.nombre}
+                                            </p>
+                                            <p className="text-xs text-emerald-700">
+                                                {productoSel.codigo} · {productoSel.categorias?.nombre}
+                                            </p>
+                                            <p className="text-xs font-medium text-emerald-700 mt-0.5">
+                                                Stock disponible: {stockDisponible(productoSel.id)}
+                                            </p>
+                                        </div>
+
+                                        {/* Cantidad con botones +/- | Precio solo lectura | Descuento compacto */}
+                                        <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-2 items-end">
                                             <div>
-                                                <label className="text-[11px] text-emerald-900 block">Cantidad</label>
+                                                <label className="text-[11px] text-emerald-900 block mb-1">Cantidad</label>
+                                                <div className="flex items-stretch">
+                                                    <button
+                                                        type="button"
+                                                        onClick={decrementarCantidad}
+                                                        disabled={cantidadNum <= 1}
+                                                        className="px-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300 rounded-l transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                                        aria-label="Decrementar"
+                                                    >
+                                                        <Minus className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        max={maxDisponible}
+                                                        value={cantidad}
+                                                        onChange={(e) => {
+                                                            const val = e.target.value;
+                                                            const num = Number(val);
+                                                            if (num > maxDisponible) {
+                                                                setCantidad(maxDisponible);
+                                                                toast.error(`Máximo disponible: ${maxDisponible}`);
+                                                            } else {
+                                                                setCantidad(val);
+                                                            }
+                                                        }}
+                                                        className={`w-full text-center text-sm text-gray-900 border-y border-emerald-300 px-1 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-400 focus:border-emerald-400 ${numberInputClass}`}
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={incrementarCantidad}
+                                                        disabled={cantidadNum >= maxDisponible}
+                                                        className="px-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300 rounded-r transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                                        aria-label="Incrementar"
+                                                    >
+                                                        <Plus className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[11px] text-emerald-900 block mb-1">Precio unit. (Bs.)</label>
                                                 <input
-                                                    type="number"
-                                                    min="1"
-                                                    max={stockDisponible(productoSel.id)}
-                                                    value={cantidad}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        const num = Number(val);
-                                                        const max = stockDisponible(productoSel.id);
-                                                        if (num > max) {
-                                                            setCantidad(max);
-                                                            toast.error(`Máximo disponible: ${max}`);
-                                                        } else {
-                                                            setCantidad(val);
-                                                        }
-                                                    }}
-                                                    className="w-full text-sm text-gray-900 border border-emerald-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-400 focus:border-emerald-400"
+                                                    type="text"
+                                                    value={Number(precioUnitario).toFixed(2)}
+                                                    readOnly
+                                                    tabIndex={-1}
+                                                    className="w-full text-sm text-black border border-emerald-200 rounded px-2 py-1 bg-gray-100 cursor-not-allowed"
+                                                    title="El precio se calcula según el tipo de cliente"
                                                 />
                                             </div>
+
                                             <div>
-                                                <label className="text-[11px] text-emerald-900 block">Precio unit. (Bs.)</label>
-                                                <input
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.01"
-                                                    value={precioUnitario}
-                                                    onChange={(e) => setPrecioUnitario(e.target.value)}
-                                                    className="w-full text-sm text-gray-900 border border-emerald-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-400 focus:border-emerald-400"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="text-[11px] text-emerald-900 block">Descuento línea (Bs.)</label>
+                                                <label className="text-[11px] text-emerald-900 block mb-1">Desc. (Bs.)</label>
                                                 <input
                                                     type="number"
                                                     min="0"
                                                     step="0.01"
                                                     value={descuentoLinea}
                                                     onChange={(e) => setDescuentoLinea(e.target.value)}
-                                                    className="w-full text-sm text-gray-900 border border-emerald-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-400 focus:border-emerald-400"
+                                                    className={`w-full text-sm text-gray-900 border border-emerald-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-400 focus:border-emerald-400 ${numberInputClass}`}
                                                 />
                                             </div>
                                         </div>
