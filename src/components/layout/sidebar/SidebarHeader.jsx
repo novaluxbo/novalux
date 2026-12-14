@@ -12,12 +12,10 @@ const SidebarHeader = memo(({ isCollapsed }) => {
         sucursalSeleccionada,
         sucursales,
         loading,
-        selectSucursal
+        selectSucursal,
     } = useSucursal()
 
     const currentUser = useCurrentUser()
-
-    // ✅ Ref para poder cerrar el dropdown nativo programáticamente
     const selectRef = useRef(null)
 
     const handleSucursalChange = useCallback((e) => {
@@ -28,19 +26,16 @@ const SidebarHeader = memo(({ isCollapsed }) => {
         }
     }, [sucursales, selectSucursal])
 
-    // ✅ Solo admin puede cambiar de sucursal
     const puedeCambiarSucursal = useMemo(() => {
         return currentUser?.roles?.nombre?.toLowerCase() === 'admin'
     }, [currentUser])
 
-    // ✅ Cerrar el dropdown nativo cuando el sidebar se colapsa
     useEffect(() => {
         if (isCollapsed && selectRef.current) {
             selectRef.current.blur()
         }
     }, [isCollapsed])
 
-    // ✅ Cerrar el dropdown nativo al hacer clic fuera del select
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (selectRef.current && !selectRef.current.contains(event.target)) {
@@ -52,7 +47,6 @@ const SidebarHeader = memo(({ isCollapsed }) => {
         return () => document.removeEventListener('mousedown', handleClickOutside)
     }, [])
 
-    // Autoselección inicial de sucursal
     useEffect(() => {
         if (!sucursalSeleccionada && currentUser && sucursales.length > 0 && !loading) {
             if (puedeCambiarSucursal) {
@@ -78,14 +72,21 @@ const SidebarHeader = memo(({ isCollapsed }) => {
 
     return (
         <div className="border-b border-emerald-800 bg-gradient-to-r from-emerald-900 to-emerald-950">
-            {/* Header con altura fija */}
-            <div className={`${isCollapsed ? 'py-3 px-4' : 'py-4 px-6'} transition-all duration-200`}>
+            <div
+                className={isCollapsed ? 'py-3 px-4' : 'py-4 px-6'}
+                style={{ transition: 'padding 150ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+            >
                 <div className="flex items-center gap-3">
                     <div className="bg-emerald-50 p-2 rounded-xl flex-shrink-0">
                         <AnimatedLogo isCollapsed={isCollapsed} />
                     </div>
 
-                    <div className={`min-w-0 flex-1 transition-opacity duration-200 ${isCollapsed ? 'opacity-0 w-0 hidden' : 'opacity-100'}`}>
+                    <div
+                        className={`
+                            min-w-0 flex-1 transition-opacity duration-150 ease-out
+                            ${isCollapsed ? 'opacity-0 pointer-events-none' : 'opacity-100'}
+                        `}
+                    >
                         <h1 className="text-lg font-bold text-emerald-50 truncate">
                             Jard Complications
                         </h1>
@@ -96,9 +97,16 @@ const SidebarHeader = memo(({ isCollapsed }) => {
                 </div>
             </div>
 
-            {/* Selector de sucursal (solo admin) */}
             {puedeCambiarSucursal && (
-                <div className={`overflow-hidden transition-all duration-200 ${isCollapsed ? 'max-h-0 opacity-0' : 'max-h-32 opacity-100'}`}>
+                <div
+                    className={`
+                        overflow-hidden
+                        ${isCollapsed ? 'max-h-0 opacity-0' : 'max-h-32 opacity-100'}
+                    `}
+                    style={{
+                        transition: 'max-height 150ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease-out',
+                    }}
+                >
                     <div className="px-4 pb-4">
                         <div className="bg-emerald-800/50 backdrop-blur-sm rounded-lg p-3 border border-emerald-700">
                             <div className="flex items-center gap-2 mb-2">

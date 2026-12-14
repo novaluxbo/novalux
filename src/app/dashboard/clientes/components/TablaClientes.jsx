@@ -98,7 +98,7 @@ export default function TablaClientes({
         >
             <div className="overflow-x-auto max-h-[73vh] overflow-y-auto">
                 <table className="min-w-full divide-y divide-emerald-200">
-                    <thead className="sticky top-0 bg-emerald-800 z-50 text-emerald-50">
+                    <thead className="sticky top-0 bg-emerald-800 z-20 text-emerald-50">
                         <tr>
                             <th className="px-2 py-3 text-center text-xs font-medium uppercase tracking-wider w-12">N°</th>
                             <th className="px-2 py-3 text-center text-xs font-medium uppercase tracking-wider">Código</th>

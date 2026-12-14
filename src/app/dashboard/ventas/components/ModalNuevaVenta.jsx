@@ -65,7 +65,7 @@ export default function ModalNuevaVenta({
     const [creando, setCreando] = useState(false);
 
     const [rankingIds, setRankingIds] = useState([]);
-    const [stocks, setStocks] = useState({}); // { producto_id: stock_actual }
+    const [stocks, setStocks] = useState({}); // { producto_id: stock_total_de_lotes_activos }
 
     const listRef = useRef(null);
     const loadMoreRef = useRef(null);
@@ -98,7 +98,9 @@ export default function ModalNuevaVenta({
         setStocks({});
     }, [abierto]);
 
-    // Cargar stock de la sucursal al abrir
+    // ✅ FIX: Cargar stock de la sucursal al abrir
+    //    - Filtra por activo = true (consistente con inventarios)
+    //    - SUMA por producto (antes sobrescribía, mostrando solo el último lote)
     useEffect(() => {
         if (!abierto || !currentSucursal?.id) return;
         let cancel = false;
@@ -106,14 +108,18 @@ export default function ModalNuevaVenta({
             const { data, error } = await supabase
                 .from('productos_stock')
                 .select('producto_id, stock_actual')
-                .eq('sucursal_id', currentSucursal.id);
+                .eq('sucursal_id', currentSucursal.id)
+                .eq('activo', true);   // 👈 solo lotes activos
             if (error) {
                 console.error('Error cargando stock:', error);
                 return;
             }
             if (cancel) return;
             const map = {};
-            (data || []).forEach(s => { map[s.producto_id] = s.stock_actual; });
+            (data || []).forEach(s => {
+                // 👈 sumar, no sobrescribir
+                map[s.producto_id] = (map[s.producto_id] || 0) + (s.stock_actual || 0);
+            });
             setStocks(map);
         })();
         return () => { cancel = true; };

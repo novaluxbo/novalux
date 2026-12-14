@@ -3,16 +3,48 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 
+// Constantes de comportamiento — calibradas para "snappy pero pulido"
+const STORAGE_KEY = 'sidebar-collapsed'
+const HOVER_DELAY_MS = 80         // Expandir: 80ms (rápido, evita flicker)
+const COLLAPSE_DELAY_MS = 200     // Colapsar: 200ms (permite mover el mouse dentro)
+
 export function useSidebar() {
-    const [isCollapsed, setIsCollapsed] = useState(false)
+    const [isCollapsed, setIsCollapsedState] = useState(() => {
+        if (typeof window === 'undefined') return true
+        try {
+            const saved = window.localStorage.getItem(STORAGE_KEY)
+            if (saved === null) return true
+            return saved === 'true'
+        } catch {
+            return true
+        }
+    })
+
     const [isHovered, setIsHovered] = useState(false)
     const [isMobile, setIsMobile] = useState(false)
-    const timeoutRef = useRef(null)
 
-    // Detectar tamaño de pantalla
+    const hoveredRef = useRef(false)
+    const mobileRef = useRef(false)
+    const expandTimerRef = useRef(null)
+    const collapseTimerRef = useRef(null)
+
+    useEffect(() => { hoveredRef.current = isHovered }, [isHovered])
+    useEffect(() => { mobileRef.current = isMobile }, [isMobile])
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return
+        try {
+            window.localStorage.setItem(STORAGE_KEY, String(isCollapsed))
+        } catch {
+            // ignorar
+        }
+    }, [isCollapsed])
+
     useEffect(() => {
         const checkMobile = () => {
-            setIsMobile(window.innerWidth < 768)
+            const mobile = window.innerWidth < 768
+            setIsMobile(mobile)
+            mobileRef.current = mobile
         }
 
         checkMobile()
@@ -21,60 +53,71 @@ export function useSidebar() {
         return () => window.removeEventListener('resize', checkMobile)
     }, [])
 
-    // Timer para colapsar automáticamente
-    const startCollapseTimer = useCallback(() => {
-        if (timeoutRef.current) {
-            clearTimeout(timeoutRef.current)
+    const clearExpandTimer = useCallback(() => {
+        if (expandTimerRef.current) {
+            clearTimeout(expandTimerRef.current)
+            expandTimerRef.current = null
         }
+    }, [])
 
-        // Solo colapsar si no está en móvil
-        if (!isMobile) {
-            timeoutRef.current = setTimeout(() => {
-                if (!isHovered) {
-                    setIsCollapsed(true)
-                }
-            }, 200)
+    const clearCollapseTimer = useCallback(() => {
+        if (collapseTimerRef.current) {
+            clearTimeout(collapseTimerRef.current)
+            collapseTimerRef.current = null
         }
-    }, [isHovered, isMobile])
+    }, [])
 
-    // Manejar hover del mouse
+    const setIsCollapsed = useCallback((valueOrFn) => {
+        setIsCollapsedState((prev) => {
+            const next = typeof valueOrFn === 'function' ? valueOrFn(prev) : valueOrFn
+            return next
+        })
+    }, [])
+
     const handleMouseEnter = useCallback(() => {
         setIsHovered(true)
-        if (!isMobile) {
-            setIsCollapsed(false)
-        }
-        if (timeoutRef.current) {
-            clearTimeout(timeoutRef.current)
-        }
-    }, [isMobile])
+        hoveredRef.current = true
+
+        if (mobileRef.current) return
+
+        clearCollapseTimer()
+
+        clearExpandTimer()
+        expandTimerRef.current = setTimeout(() => {
+            if (hoveredRef.current) {
+                setIsCollapsed(false)
+            }
+        }, HOVER_DELAY_MS)
+    }, [clearCollapseTimer, clearExpandTimer, setIsCollapsed])
 
     const handleMouseLeave = useCallback(() => {
         setIsHovered(false)
-        if (!isMobile) {
-            startCollapseTimer()
-        }
-    }, [startCollapseTimer, isMobile])
+        hoveredRef.current = false
 
-    // Iniciar timer cuando el componente se monta
-    useEffect(() => {
-        if (!isMobile) {
-            startCollapseTimer()
-        }
+        clearExpandTimer()
 
-        return () => {
-            if (timeoutRef.current) {
-                clearTimeout(timeoutRef.current)
+        if (mobileRef.current) return
+
+        clearCollapseTimer()
+        collapseTimerRef.current = setTimeout(() => {
+            if (!hoveredRef.current) {
+                setIsCollapsed(true)
             }
-        }
-    }, [startCollapseTimer, isMobile])
+        }, COLLAPSE_DELAY_MS)
+    }, [clearCollapseTimer, clearExpandTimer, setIsCollapsed])
 
-    // Toggle manual
     const toggleSidebar = useCallback(() => {
-        setIsCollapsed(prev => !prev)
-        if (timeoutRef.current) {
-            clearTimeout(timeoutRef.current)
+        clearExpandTimer()
+        clearCollapseTimer()
+        setIsCollapsed((prev) => !prev)
+    }, [clearExpandTimer, clearCollapseTimer, setIsCollapsed])
+
+    useEffect(() => {
+        return () => {
+            clearExpandTimer()
+            clearCollapseTimer()
         }
-    }, [])
+    }, [clearExpandTimer, clearCollapseTimer])
 
     return {
         isCollapsed,
@@ -84,6 +127,5 @@ export function useSidebar() {
         handleMouseEnter,
         handleMouseLeave,
         toggleSidebar,
-        startCollapseTimer
     }
 }

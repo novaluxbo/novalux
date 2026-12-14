@@ -48,13 +48,13 @@ export default function FiltrosVentas({
         })();
     }, []);
 
+    // Sincroniza el mes mostrado en el selector con filtros.fechaInicio.
     useEffect(() => {
         if (filtros.fechaInicio) {
             const d = new Date(filtros.fechaInicio);
             setMesActual({ anio: d.getUTCFullYear(), mes: d.getUTCMonth() });
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [filtros.fechaInicio]);
 
     const aplicarMes = (anio, mesIdx) => {
         const rango = rangoMesUTC(anio, mesIdx);
@@ -83,6 +83,12 @@ export default function FiltrosVentas({
     })();
 
     const hayFiltros = useMemo(() => {
+        // ¿El mes seleccionado es distinto al mes actual?
+        const hoy = new Date();
+        const mesDistinto =
+            mesActual.anio !== hoy.getFullYear() ||
+            mesActual.mes !== hoy.getMonth();
+
         return !!(
             filtros.texto ||
             filtros.categoriaId ||
@@ -90,9 +96,10 @@ export default function FiltrosVentas({
             filtros.clienteId ||
             filtros.tipoCliente ||
             filtros.metodoPago ||
-            filtros.estado !== 'activa'
+            filtros.estado !== 'activa' ||
+            mesDistinto
         );
-    }, [filtros]);
+    }, [filtros, mesActual]);
 
     const mostrarSoloActivas = filtros.estado === 'activa';
     const toggleActivas = () => {
@@ -172,7 +179,7 @@ export default function FiltrosVentas({
                     <option value="Mayorista">Mayorista</option>
                 </select>
 
-                {/* Botón Limpiar: aparece solo si hay filtros activos */}
+                {/* Botón Limpiar: aparece si hay filtros activos O si el mes es distinto al actual */}
                 {hayFiltros && (
                     <button
                         onClick={resetFiltros}

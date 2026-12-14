@@ -142,7 +142,7 @@ export default function Tabla({
                 className="overflow-x-auto max-h-[70vh] sm:max-h-[73vh] overflow-y-auto"
             >
                 <table className="min-w-full divide-y divide-emerald-200">
-                    <thead className="sticky top-0 bg-emerald-800 z-40 text-emerald-50">
+                    <thead className="sticky top-0 bg-emerald-800 z-20 text-emerald-50">
                         <tr>
                             <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider w-8 sm:w-12">N°</th>
                             <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider hidden sm:table-cell">Código</th>

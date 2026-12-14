@@ -1,14 +1,17 @@
+// src/app/dashboard/layout.jsx
 "use client"
 
 import { useAuth } from '@/contexts/AuthContext'
 import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 import Sidebar from '@/components/layout/sidebar/Sidebar'
-import { useSidebar } from '@/hooks/collapse/useSidebar'
+
+// Ancho reservado para el sidebar colapsado.
+// El contenido NUNCA se reajusta: el sidebar expandido se superpone.
+const SIDEBAR_COLLAPSED_WIDTH = 80
 
 export default function DashboardLayout({ children }) {
     const { user, loading } = useAuth()
-    const { isCollapsed } = useSidebar()
     const router = useRouter()
 
     useEffect(() => {
@@ -26,9 +29,17 @@ export default function DashboardLayout({ children }) {
     }
 
     return (
-        <div className="flex h-screen bg-gray-50">
+        <div className="min-h-screen bg-gray-50">
             <Sidebar />
-            <main className={`flex-1 overflow-auto transition-all duration-300 ${isCollapsed ? 'ml-0' : 'ml-2'}`}>
+            <main
+                className="overflow-auto"
+                style={{
+                    marginLeft: SIDEBAR_COLLAPSED_WIDTH,
+                    minHeight: '100vh',
+                    // Sin transición: el contenido nunca se mueve.
+                    // Solo el sidebar se superpone cuando se expande.
+                }}
+            >
                 {children}
             </main>
         </div>

@@ -98,7 +98,11 @@ export const useProductos = (sucursalSeleccionada) => {
                     };
                 });
 
-                const stockTotal = lotesProd.reduce((a, l) => a + (l.stock_actual || 0), 0);
+                // ✅ FIX: solo lotes activos cuentan para el stock total
+                // (consistente con la RPC obtener_inventario_mes que filtra por activo = true)
+                const stockTotal = lotesProd
+                    .filter(l => l.activo)
+                    .reduce((a, l) => a + (l.stock_actual || 0), 0);
 
                 const lotesConStock = lotesProd
                     .filter(l => l.activo && (l.stock_actual || 0) > 0 && l.fecha_vencimiento)

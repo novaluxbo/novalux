@@ -1,7 +1,6 @@
 // components/layout/sidebar/AnimatedLogo.jsx
 "use client"
 
-import { motion, AnimatePresence } from 'framer-motion'
 import { useState, useEffect, memo } from 'react'
 
 const BASE_PATH = '/image/empresa'
@@ -34,27 +33,16 @@ const AnimatedLogo = memo(({ isCollapsed }) => {
             onMouseEnter={() => setIsPaused(true)}
             onMouseLeave={() => setIsPaused(false)}
         >
-            {/* Glow sutil detrás */}
-            <motion.div
-                className="absolute inset-0 rounded-xl bg-amber-400/30 blur-md"
-                animate={{ scale: [1, 1.15, 1], opacity: [0.5, 0.8, 0.5] }}
-                transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-            />
+            {/* Glow estático */}
+            <div className="absolute inset-0 rounded-xl bg-amber-400/30 blur-sm" />
 
-            {/* Contenedor con tamaño fijo */}
+            {/* Imagen: cambio instantáneo */}
             <div className={`relative ${SIZE_CLASS} overflow-hidden`}>
-                <AnimatePresence mode="wait">
-                    <motion.img
-                        key={LOGOS[index]}
-                        src={LOGOS[index]}
-                        alt="Logo empresa"
-                        initial={{ opacity: 0, scale: 0.6, rotate: -30 }}
-                        animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                        exit={{ opacity: 0, scale: 0.6, rotate: 30 }}
-                        transition={{ duration: 0.5, ease: 'easeInOut' }}
-                        className="w-full h-full object-contain absolute inset-0"
-                    />
-                </AnimatePresence>
+                <img
+                    src={LOGOS[index]}
+                    alt="Logo empresa"
+                    className="w-full h-full object-contain"
+                />
             </div>
         </div>
     )

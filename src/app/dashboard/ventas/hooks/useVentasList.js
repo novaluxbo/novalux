@@ -6,9 +6,25 @@ const supabase = createClient()
 
 const PAGE_SIZE = 30;
 
-const FILTROS_INICIALES = {
-    fechaInicio: null,
-    fechaFin: null,
+// Helper: rango UTC del mes actual en zona Bolivia (UTC-4)
+// Mismo criterio que rangoMesUTC de FiltrosVentas.jsx
+function rangoMesActual() {
+    const ahora = new Date();
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/La_Paz',
+        year: 'numeric', month: '2-digit',
+    });
+    const [anio, mes] = fmt.format(ahora).split('-').map(Number);
+    const inicio = new Date(Date.UTC(anio, mes - 1, 1, 4, 0, 0, 0));
+    const fin = new Date(Date.UTC(anio, mes, 1, 3, 59, 59, 999));
+    return {
+        fechaInicio: inicio.toISOString(),
+        fechaFin: fin.toISOString(),
+    };
+}
+
+// Filtros blandos (sin fecha). No dependen del momento actual.
+const FILTROS_BLANDOS_INICIALES = {
     texto: '',
     categoriaId: '',
     vendedorId: '',
@@ -17,6 +33,12 @@ const FILTROS_INICIALES = {
     metodoPago: '',
     estado: 'activa',
     depositado: '',
+};
+
+// Filtros iniciales completos: rango del mes actual + blandos vacíos
+const FILTROS_INICIALES = {
+    ...rangoMesActual(),
+    ...FILTROS_BLANDOS_INICIALES,
 };
 
 const SELECT_COLS = `
@@ -158,8 +180,10 @@ export function useVentasList({ currentUser, currentSucursal } = {}) {
     }, []);
 
     const resetFiltros = useCallback(() => {
-        setFiltrosState(FILTROS_INICIALES);
-        // No forzamos refetch: los datos ya cargados se re-filtran en cliente
+        // Recalcula el mes actual + limpia filtros blandos + resetea paginación
+        setFiltrosState({ ...rangoMesActual(), ...FILTROS_BLANDOS_INICIALES });
+        lastIdRef.current = null;
+        setHasMore(true);
     }, []);
 
     // ============================================================
