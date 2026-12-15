@@ -23,10 +23,10 @@ export function useVentaAnular({ currentUser } = {}) {
         setError(null);
 
         try {
-            // 1) Traer la venta para saber producto, cantidad y sucursal
+            // 1) Traer la venta con su detalle de stock
             const { data: venta, error: fetchErr } = await supabase
                 .from('ventas')
-                .select('id, producto_id, cantidad, sucursal_id, estado')
+                .select('id, producto_id, cantidad, sucursal_id, estado, datos_stock')
                 .eq('id', ventaId)
                 .single();
 
@@ -50,16 +50,16 @@ export function useVentaAnular({ currentUser } = {}) {
 
             if (err) throw err;
 
-            // 3) Devolver stock (RPC atómico)
-            const { error: rpcErr } = await supabase.rpc('devolver_stock', {
+            // 3) Devolver stock con detalle (FEFO correcto)
+            const { error: rpcErr } = await supabase.rpc('devolver_stock_fefo', {
                 p_producto_id: venta.producto_id,
                 p_sucursal_id: venta.sucursal_id,
                 p_cantidad: venta.cantidad,
+                p_detalle: venta.datos_stock,   // 👈 clave: si existe, devuelve a los lotes correctos
             });
 
             if (rpcErr) {
                 // La venta ya se anuló pero el stock no se devolvió.
-                // Logueamos para revisión manual.
                 console.error('Error devolviendo stock:', rpcErr);
                 return {
                     success: true,

@@ -43,7 +43,7 @@ export function useVentaCreate({ currentUser } = {}) {
             cantidadesPorProducto.set(pid, (cantidadesPorProducto.get(pid) || 0) + cant);
         }
 
-        // 2) Validar stock antes de insertar (suma de todos los lotes del producto)
+        // 2) Validar stock antes de insertar
         const productoIds = [...cantidadesPorProducto.keys()];
         const { data: stocks, error: stockErr } = await supabase
             .from('productos_stock')
@@ -57,7 +57,6 @@ export function useVentaCreate({ currentUser } = {}) {
             return { success: false, error: 'Error consultando stock' };
         }
 
-        // Sumar stock de todos los lotes por producto
         const stockMap = new Map();
         for (const s of stocks || []) {
             stockMap.set(s.producto_id, (stockMap.get(s.producto_id) || 0) + (s.stock_actual || 0));
@@ -88,8 +87,7 @@ export function useVentaCreate({ currentUser } = {}) {
 
                 if (cantidad <= 0) throw new Error('Cantidad inválida');
                 if (precioUnit < 0) throw new Error('Precio inválido');
-                if (montoTotal < 0)
-                    throw new Error('El descuento supera el monto bruto');
+                if (montoTotal < 0) throw new Error('El descuento supera el monto bruto');
 
                 return {
                     fecha_venta: ahora,
@@ -137,21 +135,25 @@ export function useVentaCreate({ currentUser } = {}) {
 
             if (err) throw err;
 
-            // 4) Descontar stock por lotes (FEFO)
+            // 4) Descontar stock por lotes (FEFO) + guardar detalle
             const erroresStock = [];
+            const detallesStock = {};   // { producto_id: [{lote_id, stock_id, cantidad}, ...] }
+
             for (const [pid, cant] of cantidadesPorProducto.entries()) {
-                const { data: ok, error: rpcErr } = await supabase.rpc('descontar_stock_fefo', {
+                const { data: detalle, error: rpcErr } = await supabase.rpc('descontar_stock_fefo', {
                     p_producto_id: pid,
                     p_sucursal_id: sucursalEfectiva,
                     p_cantidad: cant,
                 });
-                if (rpcErr || ok === false) {
+                if (rpcErr || !detalle) {
                     erroresStock.push({ producto_id: pid, error: rpcErr?.message || 'Sin stock' });
+                } else {
+                    detallesStock[pid] = detalle;
                 }
             }
 
             if (erroresStock.length > 0) {
-                // Rollback manual: devolver stock de los que sí se descontaron
+                // Rollback: devolver stock de los que sí se descontaron
                 for (const [pid, cant] of cantidadesPorProducto.entries()) {
                     const yaFallo = erroresStock.some(e => e.producto_id === pid);
                     if (!yaFallo) {
@@ -159,6 +161,7 @@ export function useVentaCreate({ currentUser } = {}) {
                             p_producto_id: pid,
                             p_sucursal_id: sucursalEfectiva,
                             p_cantidad: cant,
+                            p_detalle: detallesStock[pid] || null,
                         });
                     }
                 }
@@ -167,6 +170,17 @@ export function useVentaCreate({ currentUser } = {}) {
                     await supabase.from('ventas').delete().in('id', idsInsertados);
                 }
                 throw new Error('No se pudo descontar el stock. Venta cancelada.');
+            }
+
+            // 5) Guardar el detalle de stock en cada venta
+            //    (necesario para anulaciones futuras: saber a qué lotes devolver)
+            for (const venta of data || []) {
+                const detalle = detallesStock[venta.producto_id];
+                if (detalle) {
+                    await supabase.from('ventas')
+                        .update({ datos_stock: detalle })
+                        .eq('id', venta.id);
+                }
             }
 
             return { success: true, ventasCreadas: data || [] };

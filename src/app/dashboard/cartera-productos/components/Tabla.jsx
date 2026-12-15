@@ -63,6 +63,7 @@ const getBadgeTiempoRestante = (dias) => {
 export default function Tabla({
     productos,
     onEditar,
+    onVerLotes,           // 👈 NUEVO
     loading,
     sucursalSeleccionada,
     filtro = '',
@@ -164,6 +165,8 @@ export default function Tabla({
                                 : null;
                             const badgeTiempo = getBadgeTiempoRestante(diasRestantes);
                             const nLotes = producto.lotes?.length || 0;
+                            const lotesActivos = (producto.lotes || []).filter(l => l.activo).length;
+
                             return (
                                 <tr key={producto.id} className="hover:bg-amber-50/50 group">
                                     <td className="px-1 sm:px-2 py-2 text-center whitespace-nowrap">
@@ -207,9 +210,9 @@ export default function Tabla({
                                         <div className="flex flex-col">
                                             <span>Act: {producto.stock_actual}</span>
                                             <span className="text-[10px] sm:text-xs text-emerald-600">Mín: {producto.stock_minimo}</span>
-                                            {nLotes > 1 && (
+                                            {lotesActivos > 1 && (
                                                 <span className="text-[9px] sm:text-[10px] text-amber-700 font-medium">
-                                                    {nLotes} lotes
+                                                    {lotesActivos} lotes
                                                 </span>
                                             )}
                                         </div>
@@ -241,19 +244,29 @@ export default function Tabla({
                                         )}
                                     </td>
                                     <td className="px-1 sm:px-2 py-2 text-center whitespace-nowrap text-xs sm:text-sm font-medium">
-                                        <button
-                                            onClick={() => puedeEditar && onEditar(producto)}
-                                            disabled={!puedeEditar}
-                                            className={`
-                                                rounded-full px-2 py-1 transition-colors text-[10px] sm:text-xs font-semibold
-                                                ${puedeEditar
-                                                    ? 'text-amber-900 cursor-pointer hover:text-amber-700 bg-amber-100'
-                                                    : 'text-emerald-400 cursor-not-allowed bg-emerald-100'
-                                                }
-                                            `}
-                                        >
-                                            Editar
-                                        </button>
+                                        <div className="flex items-center justify-center gap-1">
+                                            <button
+                                                onClick={() => puedeEditar && onEditar(producto)}
+                                                disabled={!puedeEditar}
+                                                className={`
+                                                    rounded-full px-2 py-1 transition-colors text-[10px] sm:text-xs font-semibold
+                                                    ${puedeEditar
+                                                        ? 'text-amber-900 cursor-pointer hover:text-amber-700 bg-amber-100'
+                                                        : 'text-emerald-400 cursor-not-allowed bg-emerald-100'
+                                                    }
+                                                `}
+                                            >
+                                                Editar
+                                            </button>
+                                            <button
+                                                onClick={() => onVerLotes && onVerLotes(producto)}
+                                                disabled={!onVerLotes}
+                                                className="rounded-full px-2 py-1 transition-colors text-[10px] sm:text-xs font-semibold text-emerald-700 bg-emerald-100 hover:bg-emerald-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                                title="Ver lotes y vencimientos"
+                                            >
+                                                Lotes
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             );

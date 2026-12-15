@@ -7,6 +7,7 @@ import FiltroProductos from './components/FiltroProductos';
 import Tabla from './components/Tabla';
 import ModalNuevoProducto from './components/ModalNuevoProducto';
 import ModalEditarProducto from './components/ModalEditarProducto';
+import ModalLotesProducto from './components/ModalLotesProducto';   // 👈 NUEVO
 import { useProductos } from './hooks/useProductos';
 import { useDescargarExcelProductos } from './hooks/useDescargarExcelProductos';
 import { useSucursal } from '@/contexts/SucursalContext';
@@ -14,6 +15,7 @@ import { useSucursal } from '@/contexts/SucursalContext';
 export default function CarteraProductos() {
     const [modalNuevoAbierto, setModalNuevoAbierto] = useState(false);
     const [productoEditando, setProductoEditando] = useState(null);
+    const [productoParaLotes, setProductoParaLotes] = useState(null);   // 👈 NUEVO
 
     const [filtro, setFiltro] = useState('');
     const [categoriaFiltro, setCategoriaFiltro] = useState('');
@@ -104,6 +106,7 @@ export default function CarteraProductos() {
             <Tabla
                 productos={productos}
                 onEditar={setProductoEditando}
+                onVerLotes={setProductoParaLotes}   // 👈 NUEVO
                 loading={loading}
                 sucursalSeleccionada={sucursalSeleccionada}
                 filtro={filtro}
@@ -130,6 +133,17 @@ export default function CarteraProductos() {
                     loading={loading}
                     sucursalSeleccionada={sucursalSeleccionada}
                     productosExistentes={catalogoGlobal}
+                />
+            )}
+
+            {/* 👇 NUEVO: modal de lotes */}
+            {productoParaLotes && (
+                <ModalLotesProducto
+                    abierto={!!productoParaLotes}
+                    onCerrar={() => setProductoParaLotes(null)}
+                    producto={productoParaLotes}
+                    sucursalId={sucursalSeleccionada?.id}
+                    sucursalNombre={sucursalSeleccionada?.nombre}
                 />
             )}
         </div>

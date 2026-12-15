@@ -583,7 +583,6 @@ export default function ModalNuevaVenta({
                                                     readOnly
                                                     tabIndex={-1}
                                                     className="w-full text-sm text-black border border-emerald-200 rounded px-2 py-1 bg-gray-100 cursor-not-allowed"
-                                                    title="El precio se calcula según el tipo de cliente"
                                                 />
                                             </div>
 
