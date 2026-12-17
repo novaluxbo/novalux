@@ -9,9 +9,7 @@ import { Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Header from './components/Header';
 import TablaInventario from './components/TablaInventario';
-import ModalBackup from './components/ModalBackup';
-import ModalVerBackup from './components/ModalVerBackup';
-import ModalDeshacerBackup from './components/ModalDeshacerBackup';   // 👈 NUEVO
+import ModalBackups from './components/ModalBackups';   // 👈 reemplaza ModalVerBackup
 import { useInventarios } from './hooks/useInventarios';
 
 export default function InventariosPage() {
@@ -23,9 +21,7 @@ export default function InventariosPage() {
         const ahora = new Date();
         return new Date(ahora.getFullYear(), ahora.getMonth(), 1);
     });
-    const [modalBackup, setModalBackup] = useState(false);
-    const [modalVerBackup, setModalVerBackup] = useState(false);
-    const [modalDeshacerBackup, setModalDeshacerBackup] = useState(false);   // 👈 NUEVO
+    const [modalBackups, setModalBackups] = useState(false);
 
     const puedeLeer = puede('inventarios.leer');
     const puedeBackup = puede('inventarios.cerrar');
@@ -38,10 +34,8 @@ export default function InventariosPage() {
         fechas,
         loading,
         cerrando,
-        deshaciendo,        // 👈 NUEVO
         error,
         hacerBackup,
-        deshacerBackup,     // 👈 NUEVO
         recargar,
         actualizarObservacion,
     } = useInventarios({
@@ -51,22 +45,14 @@ export default function InventariosPage() {
         puedeCerrar: puedeBackup,
     });
 
-    const handleBackup = async () => {
+    const handleBackupAhora = async () => {
         const res = await hacerBackup({ anio, mes });
         if (res?.success) {
-            setModalBackup(false);
+            toast.success('Backup creado');
+            return res;
         } else if (res?.error) {
             toast.error(res.error);
-        }
-    };
-
-    // 👇 NUEVO: handler para deshacer backup
-    const handleDeshacerBackup = async () => {
-        const res = await deshacerBackup({ anio, mes });
-        if (res?.success) {
-            setModalDeshacerBackup(false);
-        } else if (res?.error) {
-            toast.error(res.error);
+            return res;
         }
     };
 
@@ -82,9 +68,7 @@ export default function InventariosPage() {
                 mesSeleccionado={mesSeleccionado}
                 setMesSeleccionado={setMesSeleccionado}
                 sucursal={sucursalSeleccionada}
-                onAbrirBackup={() => setModalBackup(true)}
-                onVerBackup={() => setModalVerBackup(true)}
-                onDeshacerBackup={() => setModalDeshacerBackup(true)}   // 👈 NUEVO
+                onVerBackups={() => setModalBackups(true)}   // 👈 único botón
                 onRecargar={recargar}
                 loading={loading}
                 puedeBackup={puedeBackup}
@@ -101,34 +85,15 @@ export default function InventariosPage() {
                 onObservacionChange={actualizarObservacion}
             />
 
-            <ModalBackup
-                abierto={modalBackup}
-                onCerrar={() => setModalBackup(false)}
-                onConfirmar={handleBackup}
-                cerrando={cerrando}
-                anio={anio}
-                mes={mes}
-                sucursal={sucursalSeleccionada}
-            />
-
-            <ModalVerBackup
-                abierto={modalVerBackup}
-                onCerrar={() => setModalVerBackup(false)}
+            <ModalBackups
+                abierto={modalBackups}
+                onCerrar={() => setModalBackups(false)}
                 anio={anio}
                 mes={mes}
                 sucursalId={sucursalSeleccionada?.id}
                 sucursalNombre={sucursalSeleccionada?.nombre}
-            />
-
-            {/* 👇 NUEVO: modal de deshacer backup */}
-            <ModalDeshacerBackup
-                abierto={modalDeshacerBackup}
-                onCerrar={() => setModalDeshacerBackup(false)}
-                onConfirmar={handleDeshacerBackup}
-                deshaciendo={deshaciendo}
-                anio={anio}
-                mes={mes}
-                sucursal={sucursalSeleccionada}
+                onBackupAhora={handleBackupAhora}
+                cerrando={cerrando}
             />
         </div>
     );

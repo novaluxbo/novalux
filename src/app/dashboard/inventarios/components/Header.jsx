@@ -2,20 +2,21 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Save, Loader2, RefreshCw, Calendar, CheckCircle, Package, FileSpreadsheet, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, RefreshCw, Calendar, CheckCircle, Package, FileSpreadsheet, Clock } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { useProximoBackup } from '../hooks/useProximoBackup';
 
 const supabase = createClient();
 
 export default function Header({
     mesSeleccionado, setMesSeleccionado, sucursal,
-    onAbrirBackup, onRecargar, loading,
+    onRecargar, loading,
     puedeBackup, tieneBackup,
-    onVerBackup,
-    onDeshacerBackup,   // 👈 NUEVO
+    onVerBackups,
 }) {
     const [mesesConDatos, setMesesConDatos] = useState([]);
     const [loadingMeses, setLoadingMeses] = useState(false);
+    const proximoBackup = useProximoBackup();
 
     useEffect(() => {
         if (!sucursal?.id) {
@@ -88,6 +89,11 @@ export default function Header({
                                     <CheckCircle className="w-3 h-3" /> Backup guardado
                                 </span>
                             )}
+                            {proximoBackup && (
+                                <span className="inline-flex items-center gap-1 text-xs bg-emerald-800 border border-emerald-700 text-amber-300 px-2.5 py-0.5 rounded-full font-medium">
+                                    <Clock className="w-3 h-3" />
+                                    Próximo backup automático en {proximoBackup.dias}d {proximoBackup.horas}h {proximoBackup.minutos}m {proximoBackup.segundos}s </span>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -137,37 +143,14 @@ export default function Header({
                         <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
                     </button>
 
-                    {/* Ver backup */}
-                    {tieneBackup && onVerBackup && (
+                    {/* Ver backups */}
+                    {onVerBackups && (
                         <button
-                            onClick={onVerBackup}
+                            onClick={onVerBackups}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-50 bg-emerald-700 hover:bg-emerald-600 border border-emerald-600 rounded-full transition-colors"
                         >
                             <FileSpreadsheet className="w-3.5 h-3.5" />
-                            Ver backup
-                        </button>
-                    )}
-
-                    {/* Deshacer backup (solo si hay backup y puedeCerrar) */}
-                    {tieneBackup && puedeBackup && onDeshacerBackup && (
-                        <button
-                            onClick={onDeshacerBackup}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-300 bg-red-950 hover:bg-red-900 border border-red-800 rounded-full transition-colors"
-                            title="Eliminar el backup y reabrir el mes"
-                        >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            Deshacer backup
-                        </button>
-                    )}
-
-                    {/* Guardar backup */}
-                    {puedeBackup && (
-                        <button
-                            onClick={onAbrirBackup}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-950 bg-amber-400 hover:bg-amber-300 rounded-full transition-colors"
-                        >
-                            <Save className="w-3.5 h-3.5" />
-                            Guardar backup
+                            Ver backups
                         </button>
                     )}
                 </div>
