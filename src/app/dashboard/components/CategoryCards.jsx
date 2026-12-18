@@ -3,6 +3,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useRef, useEffect } from 'react';
 import { useMetas } from '../hooks/useMetas';
+import { usePermisos } from '@/hooks/usePermisos';
 
 const CATEGORIAS_UNIDADES = ['Celulares', 'Ropa', 'Zapatos', 'Accesorios'];
 
@@ -26,37 +27,107 @@ const getProgressColor = (p, hasMeta) => {
     return 'bg-red-500';
 };
 
-function MetaEditor({ categoriaId, metaType, metaValue, onSave, onCancel }) {
+// ── Modal de Meta ──────────────────────────────────────────
+function ModalMeta({ open, categoria, metaType, metaValue, onSave, onCancel }) {
+    const [tipo, setTipo] = useState(metaType || 'revenue');
     const [valor, setValor] = useState(metaValue ?? '');
     const inputRef = useRef(null);
 
-    useEffect(() => { inputRef.current?.focus(); }, []);
-
-    const commit = () => {
-        const num = Number(valor);
-        if (!Number.isFinite(num) || num < 0) {
-            onCancel();
-            return;
+    useEffect(() => {
+        if (open) {
+            setTipo(metaType || 'revenue');
+            setValor(metaValue ?? '');
+            setTimeout(() => inputRef.current?.focus(), 50);
         }
-        onSave(categoriaId, metaType, num);
+    }, [open, metaType, metaValue]);
+
+    if (!open) return null;
+
+    const handleGuardar = () => {
+        const num = Number(valor);
+        if (!Number.isFinite(num) || num < 0) return;
+        onSave(categoria.id, tipo, num);
+    };
+
+    const soloNumeros = (e) => {
+        if (!/^\d*$/.test(e.target.value)) return;
+        setValor(e.target.value);
     };
 
     return (
-        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-            <input
-                ref={inputRef}
-                type="number"
-                min="0"
-                value={valor}
-                onChange={(e) => setValor(e.target.value)}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter') commit();
-                    if (e.key === 'Escape') onCancel();
-                }}
-                onBlur={commit}
-                className="w-16 text-[10px] px-1 py-0.5 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-emerald-400"
-                placeholder="0"
-            />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onCancel}>
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center gap-2 mb-3">
+                    <span className="text-2xl">{getCategoryIcon(categoria.name)}</span>
+                    <div>
+                        <h3 className="text-lg font-bold text-gray-800">Meta de {categoria.name}</h3>
+                        <p className="text-sm text-gray-500">Definí el objetivo para esta categoría</p>
+                    </div>
+                </div>
+
+                {/* Tipo */}
+                <div className="mb-4">
+                    <label className="text-sm font-semibold text-gray-700 block mb-2">Tipo de meta</label>
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setTipo('revenue')}
+                            className={`flex-1 px-3 py-2.5 text-sm font-semibold rounded-lg border transition-colors ${tipo === 'revenue'
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                                }`}
+                        >
+                            💰 En dinero (Bs.)
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setTipo('quantity')}
+                            className={`flex-1 px-3 py-2.5 text-sm font-semibold rounded-lg border transition-colors ${tipo === 'quantity'
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                                }`}
+                        >
+                            📦 En cantidad
+                        </button>
+                    </div>
+                </div>
+
+                {/* Valor */}
+                <div className="mb-4">
+                    <label className="text-sm font-semibold text-gray-700 block mb-2">
+                        {tipo === 'revenue' ? 'Monto objetivo (Bs.)' : 'Cantidad objetivo (unidades)'}
+                    </label>
+                    <input
+                        ref={inputRef}
+                        type="text"
+                        inputMode="numeric"
+                        value={valor}
+                        onChange={soloNumeros}
+                        onKeyDown={(e) => { if (e.key === 'Enter') handleGuardar(); }}
+                        placeholder="0"
+                        className="w-full text-base px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums"
+                    />
+                </div>
+
+                {/* Botones */}
+                <div className="flex items-center justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={onCancel}
+                        className="px-4 py-2 text-sm font-semibold text-gray-700 bg-white border border-gray-300 hover:bg-gray-100 rounded-lg transition-colors"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleGuardar}
+                        disabled={!valor || Number(valor) < 0}
+                        className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        Guardar meta
+                    </button>
+                </div>
+            </div>
         </div>
     );
 }
@@ -71,9 +142,12 @@ export default function CategoryCards({
     const displayMonth = selectedMonth || currentMonth;
     const currentYear = new Date().getFullYear();
 
+    const { puede } = usePermisos();
+    const puedeMetas = puede('categorias.metas');
+
     const { metas, guardarMeta } = useMetas(categories, displayMonth, currentYear);
 
-    const [editingId, setEditingId] = useState(null);
+    const [modalMeta, setModalMeta] = useState(null);
     const [toast, setToast] = useState(null);
     const carouselRef = useRef(null);
 
@@ -82,8 +156,14 @@ export default function CategoryCards({
         setTimeout(() => setToast(null), 2200);
     };
 
+    const abrirModalMeta = (category) => {
+        if (!puedeMetas) return;
+        setModalMeta({ categoria: category });
+    };
+
     const handleSave = async (categoriaId, tipo, valor) => {
-        setEditingId(null);
+        if (!puedeMetas) return;
+        setModalMeta(null);
         const res = await guardarMeta(categoriaId, tipo, valor);
         if (res.success) showToast('Meta guardada ✓');
         else showToast(res.error || 'Error al guardar', 'error');
@@ -91,6 +171,9 @@ export default function CategoryCards({
 
     const scrollLeft = () => carouselRef.current?.scrollBy({ left: -220, behavior: 'smooth' });
     const scrollRight = () => carouselRef.current?.scrollBy({ left: 220, behavior: 'smooth' });
+
+    const categoriaModal = modalMeta?.categoria;
+    const metaModalData = categoriaModal ? metas[categoriaModal.id] : null;
 
     return (
         <div className="relative group/carousel">
@@ -103,7 +186,6 @@ export default function CategoryCards({
                            [&::-webkit-scrollbar-track]:bg-transparent"
             >
                 {categories.map((category, index) => {
-                    // ── AQUÍ ESTABAN LAS VARIABLES QUE SE BORRARON ──
                     const defaultType = CATEGORIAS_UNIDADES.includes(category.name) ? 'quantity' : 'revenue';
                     const meta = metas[category.id];
                     const metaType = meta?.tipo || defaultType;
@@ -118,8 +200,6 @@ export default function CategoryCards({
                     const progressColor = getProgressColor(progress, hasMeta);
                     const isMet = hasMeta && progress >= 100;
                     const isSelected = selectedCategory === category.name;
-                    const isEditing = editingId === category.id;
-                    // ─────────────────────────────────────────────────
 
                     return (
                         <motion.div
@@ -130,29 +210,29 @@ export default function CategoryCards({
                             onClick={() => onSelectCategory(isSelected ? null : category.name)}
                             className={`
                                 relative group cursor-pointer rounded-xl transition-all duration-300
-                                w-[210px] shrink-0 snap-start
+                                w-[240px] shrink-0 snap-start
                                 ${isSelected
                                     ? 'bg-gradient-to-br from-cyan-500 to-cyan-600 shadow-lg shadow-cyan-500/30'
                                     : 'bg-white hover:shadow-md border border-gray-100 shadow-sm'}
                             `}
                         >
-                            <div className="p-3">
+                            <div className="p-3.5">
                                 {/* Top row: icono + badges */}
-                                <div className="flex items-center justify-between mb-2">
-                                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-base ${isSelected ? 'bg-white/20' : ''}`} style={isSelected ? {} : { backgroundColor: `${category.color}15` }}>
+                                <div className="flex items-center justify-between mb-2.5">
+                                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-xl ${isSelected ? 'bg-white/20' : ''}`} style={isSelected ? {} : { backgroundColor: `${category.color}15` }}>
                                         {getCategoryIcon(category.name)}
                                     </div>
                                     <div className="flex gap-1">
-                                        {isMet && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✅ Metas</span>}
-                                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${category.trend >= 0 ? (isSelected ? 'bg-green-500/20 text-green-100' : 'bg-green-100 text-green-700') : (isSelected ? 'bg-red-500/20 text-red-100' : 'bg-red-100 text-red-700')}`}>
+                                        {isMet && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✅ Metas</span>}
+                                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums ${category.trend >= 0 ? (isSelected ? 'bg-green-500/20 text-green-100' : 'bg-green-100 text-green-700') : (isSelected ? 'bg-red-500/20 text-red-100' : 'bg-red-100 text-red-700')}`}>
                                             {category.trend >= 0 ? '↑' : '↓'} {Math.abs(category.trend)}%
                                         </span>
                                     </div>
                                 </div>
 
                                 {/* Nombre */}
-                                <div className="flex items-center justify-between gap-1 mb-0.5">
-                                    <h3 className={`font-bold text-sm truncate ${isSelected ? 'text-white' : 'text-gray-700'}`}>{category.name}</h3>
+                                <div className="flex items-center justify-between gap-1 mb-1">
+                                    <h3 className={`font-bold text-base truncate ${isSelected ? 'text-white' : 'text-gray-700'}`}>{category.name}</h3>
                                 </div>
 
                                 {/* Ventas */}
@@ -161,19 +241,19 @@ export default function CategoryCards({
                                 </p>
 
                                 {/* Meta + progreso */}
-                                <div className="pt-1">
-                                    <div className="flex items-center justify-between mb-0.5 gap-1">
-                                        <span className={`text-[10px] font-medium ${isSelected ? 'text-white/80' : 'text-gray-500'}`}>
-                                            {metaType === 'quantity' ? 'Meta: Unidades' : 'Meta: Ingresos'}
+                                <div className="pt-1.5">
+                                    <div className="flex items-center justify-between mb-1 gap-1">
+                                        <span className={`text-xs font-medium ${isSelected ? 'text-white/80' : 'text-gray-500'}`}>
+                                            {metaType === 'quantity' ? 'Meta: Cantidad' : 'Meta: Ingresos'}
                                         </span>
-                                        {hasMeta && !isEditing && (
-                                            <span className={`text-[10px] font-bold ${isSelected ? 'text-white' : progress >= 100 ? 'text-emerald-600' : progress >= 80 ? 'text-green-600' : 'text-gray-500'}`}>
+                                        {hasMeta && (
+                                            <span className={`text-xs font-bold ${isSelected ? 'text-white' : progress >= 100 ? 'text-emerald-600' : progress >= 80 ? 'text-green-600' : 'text-gray-500'}`}>
                                                 {progress}%
                                             </span>
                                         )}
                                     </div>
 
-                                    <div className={`h-1.5 rounded-full overflow-hidden ${isSelected ? 'bg-white/30' : 'bg-gray-100'}`}>
+                                    <div className={`h-2 rounded-full overflow-hidden ${isSelected ? 'bg-white/30' : 'bg-gray-100'}`}>
                                         {hasMeta ? (
                                             <motion.div initial={{ width: 0 }} animate={{ width: `${Math.min(progress, 100)}%` }} transition={{ duration: 0.5, delay: index * 0.04 }} className={`h-full rounded-full ${progressColor}`} />
                                         ) : (
@@ -181,22 +261,31 @@ export default function CategoryCards({
                                         )}
                                     </div>
 
-                                    <div className="flex items-center justify-between mt-1 gap-1" onClick={(e) => e.stopPropagation()}>
-                                        <span className={`text-[10px] tabular-nums ${isSelected ? 'text-white' : 'text-gray-600'}`}>
+                                    <div className="flex items-center justify-between mt-1.5 gap-1" onClick={(e) => e.stopPropagation()}>
+                                        <span className={`text-xs tabular-nums ${isSelected ? 'text-white' : 'text-gray-600'}`}>
                                             Logrado: {metaType === 'quantity' ? realValue.toLocaleString('es-BO') : `Bs. ${realValue.toLocaleString('es-BO')}`}
                                         </span>
-                                        {isEditing ? (
-                                            <MetaEditor categoriaId={category.id} metaType={metaType} metaValue={metaValue} onSave={handleSave} onCancel={() => setEditingId(null)} />
-                                        ) : (
-                                            <button onClick={() => setEditingId(category.id)} className={`text-[10px] font-semibold rounded px-1.5 py-0.5 transition ${isSelected ? 'text-white/90 hover:bg-white/20' : 'text-gray-500 hover:bg-gray-100 hover:text-emerald-700'}`}>
-                                                {hasMeta ? (metaType === 'quantity' ? `${metaValue.toLocaleString('es-BO')}` : `Bs. ${metaValue.toLocaleString('es-BO')}`) : '+ Meta'}
+                                        {puedeMetas ? (
+                                            <button
+                                                onClick={() => abrirModalMeta(category)}
+                                                className={`text-xs font-semibold rounded px-2 py-1 transition cursor-pointer ${isSelected ? 'text-white/90 hover:bg-white/20' : 'text-gray-500 hover:bg-gray-100 hover:text-emerald-700'}`}
+                                            >
+                                                {hasMeta
+                                                    ? (metaType === 'quantity' ? `Meta: ${metaValue.toLocaleString('es-BO')}` : `Meta: Bs. ${metaValue.toLocaleString('es-BO')}`)
+                                                    : '+ Meta'}
                                             </button>
+                                        ) : (
+                                            <span className={`text-xs font-semibold ${isSelected ? 'text-white/70' : 'text-gray-400'}`}>
+                                                {hasMeta
+                                                    ? (metaType === 'quantity' ? `Meta: ${metaValue.toLocaleString('es-BO')}` : `Meta: Bs. ${metaValue.toLocaleString('es-BO')}`)
+                                                    : '—'}
+                                            </span>
                                         )}
                                     </div>
                                 </div>
 
                                 {/* Extra info */}
-                                <div className="mt-2 flex items-center justify-between text-[11px] text-gray-500 border-t border-gray-100/50 pt-2">
+                                <div className="mt-2.5 flex items-center justify-between text-xs text-gray-500 border-t border-gray-100/50 pt-2">
                                     <span className={isSelected ? 'text-white/80' : ''}>📦 {category.totalProducts || 0}</span>
                                     <span className={isSelected ? 'text-white/80' : ''}>🏷️ {category.totalSalesCount || 0} ventas</span>
                                 </div>
@@ -206,16 +295,28 @@ export default function CategoryCards({
                 })}
             </div>
 
-            {/* Flechas de navegación (opcional, aparecen si pasás el mouse) */}
+            {/* Flechas de navegación */}
             {categories.length > 3 && (
                 <>
-                    <button onClick={scrollLeft} className="absolute left-0 top-1/2 -translate-y-1/2 bg-white/90 shadow-md border border-gray-100 rounded-full w-6 h-6 flex items-center justify-center text-[10px] opacity-0 group-hover/carousel:opacity-100 transition-opacity z-10 -ml-2 hover:bg-white">
+                    <button onClick={scrollLeft} className="absolute left-0 top-1/2 -translate-y-1/2 bg-white/90 shadow-md border border-gray-100 rounded-full w-7 h-7 flex items-center justify-center text-xs opacity-0 group-hover/carousel:opacity-100 transition-opacity z-10 -ml-2 hover:bg-white">
                         ◀
                     </button>
-                    <button onClick={scrollRight} className="absolute right-0 top-1/2 -translate-y-1/2 bg-white/90 shadow-md border border-gray-100 rounded-full w-6 h-6 flex items-center justify-center text-[10px] opacity-0 group-hover/carousel:opacity-100 transition-opacity z-10 -mr-2 hover:bg-white">
+                    <button onClick={scrollRight} className="absolute right-0 top-1/2 -translate-y-1/2 bg-white/90 shadow-md border border-gray-100 rounded-full w-7 h-7 flex items-center justify-center text-xs opacity-0 group-hover/carousel:opacity-100 transition-opacity z-10 -mr-2 hover:bg-white">
                         ▶
                     </button>
                 </>
+            )}
+
+            {/* Modal de Meta */}
+            {categoriaModal && (
+                <ModalMeta
+                    open={!!modalMeta}
+                    categoria={categoriaModal}
+                    metaType={metaModalData?.tipo || (CATEGORIAS_UNIDADES.includes(categoriaModal.name) ? 'quantity' : 'revenue')}
+                    metaValue={metaModalData?.valor ?? ''}
+                    onSave={handleSave}
+                    onCancel={() => setModalMeta(null)}
+                />
             )}
 
             <AnimatePresence>

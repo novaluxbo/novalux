@@ -146,18 +146,44 @@ export function useInventarios({ anio, mes, sucursalId, usuarioId, puedeCerrar }
             p.producto_id === productoId ? { ...p, observaciones: texto } : p
         ));
 
-        const { error: upErr } = await supabase
-            .from('inventarios_mensuales')
-            .upsert({
-                producto_id: productoId,
-                sucursal_id: sucursalId,
-                anio, mes,
-                observaciones: texto,
-                updated_at: new Date().toISOString(),
-            }, { onConflict: 'producto_id,sucursal_id,anio,mes' });
+        try {
+            // 1. Intentar UPDATE del original (backup_origen_id IS NULL)
+            const { data: updated, error: upErr } = await supabase
+                .from('inventarios_mensuales')
+                .update({ observaciones: texto, updated_at: new Date().toISOString() })
+                .eq('producto_id', productoId)
+                .eq('sucursal_id', sucursalId)
+                .eq('anio', anio)
+                .eq('mes', mes)
+                .is('backup_origen_id', null)
+                .select('id');
 
-        if (upErr) {
-            console.error('Error guardando observación:', upErr);
+            if (upErr) {
+                console.error('Error guardando observación (update):', upErr?.message || upErr);
+                toast.error(upErr?.message || 'No se pudo guardar la observación');
+                return;
+            }
+
+            // 2. Si no se actualizó nada, INSERT
+            if (!updated || updated.length === 0) {
+                const { error: insErr } = await supabase
+                    .from('inventarios_mensuales')
+                    .insert({
+                        producto_id: productoId,
+                        sucursal_id: sucursalId,
+                        anio, mes,
+                        observaciones: texto,
+                        updated_at: new Date().toISOString(),
+                    });
+
+                if (insErr) {
+                    console.error('Error guardando observación (insert):', insErr?.message || insErr);
+                    toast.error(insErr?.message || 'No se pudo guardar la observación');
+                    return;
+                }
+            }
+        } catch (err) {
+            console.error('Error guardando observación (catch):', err?.message || err);
             toast.error('No se pudo guardar la observación');
         }
     }, [sucursalId, anio, mes]);

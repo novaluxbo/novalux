@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import { usePermisos } from '@/hooks/usePermisos';
 import { useCategorias } from './hooks/useCategorias';
 import Header from './components/Header';
 import Tabla from './components/Tabla';
@@ -24,6 +25,7 @@ const itemVariants = {
 };
 
 const GestionCategorias = () => {
+    const { puede, loading: permisosLoading } = usePermisos();
     const {
         categorias,
         loading,
@@ -41,9 +43,16 @@ const GestionCategorias = () => {
     const [mostrarModalNueva, setMostrarModalNueva] = useState(false);
     const [mostrarModalEditar, setMostrarModalEditar] = useState(false);
 
+    const puedeLeer = puede('categorias.leer');
+    const puedeCrear = puede('categorias.crear');
+    const puedeEditar = puede('categorias.editar');
+    const puedeEliminar = puede('categorias.eliminar');
+
     useEffect(() => {
+        if (permisosLoading) return;
+        if (!puedeLeer) return;
         obtenerCategorias();
-    }, []);
+    }, [permisosLoading, puedeLeer]);
 
     const handleCrearCategoria = async (categoriaData) => {
         try {
@@ -70,6 +79,7 @@ const GestionCategorias = () => {
     };
 
     const handleEliminarCategoria = async (categoria) => {
+        if (!puedeEliminar) return;
         const motivo = prompt(`Ingrese el motivo para desactivar "${categoria.nombre}":`);
         if (motivo && motivo.trim().length > 0) {
             try {
@@ -81,6 +91,7 @@ const GestionCategorias = () => {
     };
 
     const handleReactivarCategoria = async (categoria) => {
+        if (!puedeEliminar) return;
         if (!confirm(`¿Reactivar la categoría "${categoria.nombre}"?`)) return;
         try {
             await reactivarCategoria(categoria.id);
@@ -90,9 +101,31 @@ const GestionCategorias = () => {
     };
 
     const abrirModalEditar = (categoria) => {
+        if (!puedeEditar) return;
         seleccionarCategoria(categoria);
         setMostrarModalEditar(true);
     };
+
+    if (permisosLoading) {
+        return (
+            <div className="min-h-screen p-4 flex items-center justify-center">
+                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-emerald-600" />
+            </div>
+        );
+    }
+
+    if (!puedeLeer) {
+        return (
+            <div className="min-h-screen p-8 flex items-center justify-center">
+                <div className="bg-white rounded-xl shadow-md border border-red-200 p-8 max-w-md text-center">
+                    <h2 className="text-lg font-bold text-red-800 mb-1">Acceso denegado</h2>
+                    <p className="text-sm text-red-600">
+                        No tenés permiso para ver las categorías.
+                    </p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <motion.div
@@ -105,6 +138,7 @@ const GestionCategorias = () => {
                 <Header
                     onNuevaCategoria={() => setMostrarModalNueva(true)}
                     totalCategorias={categorias.length}
+                    puedeCrear={puedeCrear}
                 />
             </motion.div>
 
@@ -124,6 +158,8 @@ const GestionCategorias = () => {
                     onEditar={abrirModalEditar}
                     onEliminar={handleEliminarCategoria}
                     onReactivar={handleReactivarCategoria}
+                    puedeEditar={puedeEditar}
+                    puedeEliminar={puedeEliminar}
                 />
             </motion.div>
 

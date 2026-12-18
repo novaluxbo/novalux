@@ -67,7 +67,7 @@ export default function Header({
         const yaEsta = opcionesMes.some(o => o.val === valorMesActual);
         if (yaEsta) return opcionesMes;
         const nom = mesSeleccionado.toLocaleString('es', { month: 'long', year: 'numeric' });
-        return [{ val: valorMesActual, nom: `${nom} (sin datos)` }, ...opcionesMes];
+        return [{ val: valorMesActual, nom }, ...opcionesMes];  // 👈 sin "(sin datos)"
     }, [opcionesMes, valorMesActual, mesSeleccionado]);
 
     return (
@@ -111,14 +111,14 @@ export default function Header({
                                     const [y, m] = e.target.value.split('-');
                                     setMesSeleccionado(new Date(parseInt(y), parseInt(m) - 1, 1));
                                 }}
-                                className="appearance-none bg-emerald-800 text-emerald-50 text-sm rounded-full px-3 py-1.5 pr-8 focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-pointer disabled:opacity-50"
+                                className="appearance-none bg-emerald-800 text-emerald-50 text-xs sm:text-sm rounded-full px-2 sm:px-2.5 py-1 pr-6 sm:pr-7 focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-pointer disabled:opacity-50 max-w-[120px] sm:max-w-none truncate"
                                 disabled={loadingMeses}
                             >
                                 {loadingMeses ? (
                                     <option value={valorMesActual}>Cargando...</option>
                                 ) : opcionesFinales.length === 0 ? (
                                     <option value={valorMesActual}>
-                                        {mesSeleccionado.toLocaleString('es', { month: 'long', year: 'numeric' })} (sin datos)
+                                        {mesSeleccionado.toLocaleString('es', { month: 'long', year: 'numeric' })}
                                     </option>
                                 ) : (
                                     opcionesFinales.map(({ val, nom }) => (
@@ -147,7 +147,7 @@ export default function Header({
                     {onVerBackups && (
                         <button
                             onClick={onVerBackups}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-50 bg-emerald-700 hover:bg-emerald-600 border border-emerald-600 rounded-full transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-950 bg-amber-400 hover:bg-amber-300 border border-amber-400 rounded-full transition-colors"
                         >
                             <FileSpreadsheet className="w-3.5 h-3.5" />
                             Ver backups

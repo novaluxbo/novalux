@@ -152,21 +152,6 @@ export default function DashboardPage() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <div className="relative" ref={monthPickerRef}>
-                            <button onClick={() => setMonthPickerOpen(o => !o)} className="flex items-center gap-1.5 bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 text-xs font-semibold px-3 py-2 rounded-lg transition shadow-sm">
-                                📅 {selectedMonth || 'Año completo'} <ChevronDown className="w-3.5 h-3.5" />
-                            </button>
-                            <AnimatePresence>
-                                {monthPickerOpen && (
-                                    <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} className="absolute right-0 top-full mt-1 bg-white rounded-lg shadow-lg border border-gray-100 z-30 w-40 max-h-64 overflow-y-auto">
-                                        <button onClick={() => { setSelectedMonth(null); setMonthPickerOpen(false); }} className={`w-full text-left text-xs px-3 py-2 hover:bg-gray-50 ${!selectedMonth ? 'font-bold text-emerald-700' : 'text-gray-700'}`}>Año completo</button>
-                                        {MESES.map(m => (
-                                            <button key={m} onClick={() => { setSelectedMonth(m); setMonthPickerOpen(false); }} className={`w-full text-left text-xs px-3 py-2 hover:bg-gray-50 ${selectedMonth === m ? 'font-bold text-emerald-700 bg-emerald-50' : 'text-gray-700'}`}>{m}</button>
-                                        ))}
-                                    </motion.div>
-                                )}
-                            </AnimatePresence>
-                        </div>
                         <button onClick={handleRefresh} disabled={loading} className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold px-3 py-2 rounded-lg transition shadow-sm">
                             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> <span className="hidden sm:inline">Actualizar</span>
                         </button>

@@ -46,8 +46,6 @@ export default function Sidebar() {
 
     return (
         <>
-            {/* Sidebar FIJO. Ancho animado con CSS puro (150ms snappy).
-                contain aísla el repaint. Cero Framer Motion. */}
             <div
                 className="fixed top-0 left-0 h-screen z-40 flex flex-col shadow-xl bg-emerald-900 border-r border-emerald-800"
                 onMouseEnter={handleMouseEnter}
@@ -59,11 +57,11 @@ export default function Sidebar() {
                     transition: 'width 150ms cubic-bezier(0.16, 1, 0.3, 1)',
                 }}
             >
-                <div className="flex-1 flex flex-col min-w-0">
+                <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
                     <SidebarHeader isCollapsed={isCollapsed} />
 
                     <div
-                        className={`flex-1 ${isCollapsed
+                        className={`flex-1 min-h-0 ${isCollapsed
                             ? 'overflow-y-auto overflow-x-hidden'
                             : 'overflow-y-auto'
                             }`}
@@ -73,8 +71,9 @@ export default function Sidebar() {
                         </div>
                     </div>
 
+                    {/* Logout sticky al bottom */}
                     <div
-                        className={`border-t border-emerald-800 bg-emerald-950 ${isCollapsed ? 'p-1' : 'p-2'
+                        className={`shrink-0 border-t border-emerald-800 bg-emerald-950 ${isCollapsed ? 'p-1' : 'p-2'
                             }`}
                     >
                         <LogoutButton isCollapsed={isCollapsed} />
@@ -82,12 +81,10 @@ export default function Sidebar() {
                 </div>
             </div>
 
-            {/* Botón flotante en móvil cuando está colapsado */}
             {isMobile && isCollapsed && (
                 <FloatingMenuButton onClick={toggleSidebar} />
             )}
 
-            {/* Overlay para móvil */}
             {isMobile && !isCollapsed && (
                 <div
                     onClick={handleMouseLeave}

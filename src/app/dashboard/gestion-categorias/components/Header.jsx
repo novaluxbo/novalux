@@ -30,7 +30,7 @@ const Chip = ({ icon: Icon, label, value, index }) => (
     </motion.div>
 );
 
-export default function Header({ onNuevaCategoria, totalCategorias }) {
+export default function Header({ onNuevaCategoria, totalCategorias, puedeCrear }) {
     const { user: currentUser, loading: authLoading } = useAuth();
     const { sucursalSeleccionada, loading: sucursalLoading } = useSucursal();
 
@@ -94,16 +94,18 @@ export default function Header({ onNuevaCategoria, totalCategorias }) {
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                    <motion.button
-                        whileTap={{ scale: 0.96 }}
-                        onClick={onNuevaCategoria}
-                        className="inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer"
-                    >
-                        <span className="text-base leading-none">+</span>
-                        Nueva Categoría
-                    </motion.button>
-                </div>
+                {puedeCrear && (
+                    <div className="flex items-center gap-2">
+                        <motion.button
+                            whileTap={{ scale: 0.96 }}
+                            onClick={onNuevaCategoria}
+                            className="inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer"
+                        >
+                            <span className="text-base leading-none">+</span>
+                            Nueva Categoría
+                        </motion.button>
+                    </div>
+                )}
             </div>
         </motion.div>
     );

@@ -9,7 +9,7 @@ import { Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Header from './components/Header';
 import TablaInventario from './components/TablaInventario';
-import ModalBackups from './components/ModalBackups';   // 👈 reemplaza ModalVerBackup
+import ModalBackups from './components/ModalBackups';
 import { useInventarios } from './hooks/useInventarios';
 
 export default function InventariosPage() {
@@ -56,6 +56,10 @@ export default function InventariosPage() {
         }
     };
 
+    const handleBackupChange = () => {
+        recargar();
+    };
+
     if (permisosLoading || sucursalLoading) {
         return <div className="min-h-[60vh] flex items-center justify-center"><Loader2 className="w-8 h-8 text-emerald-600 animate-spin" /></div>;
     }
@@ -63,27 +67,29 @@ export default function InventariosPage() {
     if (!sucursalSeleccionada) return <div className="p-8 text-center text-amber-700">Seleccioná una sucursal.</div>;
 
     return (
-        <div className="p-4 space-y-3">
+        <div className="w-full h-screen px-2 sm:px-3 lg:px-4 py-2 sm:py-3 flex flex-col gap-2">
             <Header
                 mesSeleccionado={mesSeleccionado}
                 setMesSeleccionado={setMesSeleccionado}
                 sucursal={sucursalSeleccionada}
-                onVerBackups={() => setModalBackups(true)}   // 👈 único botón
+                onVerBackups={() => setModalBackups(true)}
                 onRecargar={recargar}
                 loading={loading}
                 puedeBackup={puedeBackup}
                 tieneBackup={productos.some(p => p.tiene_backup)}
             />
 
-            <TablaInventario
-                productos={productos}
-                fechas={fechas}
-                loading={loading}
-                error={error}
-                onReintentar={recargar}
-                puedeCerrar={puedeBackup}
-                onObservacionChange={actualizarObservacion}
-            />
+            <div className="flex-1 min-h-0">
+                <TablaInventario
+                    productos={productos}
+                    fechas={fechas}
+                    loading={loading}
+                    error={error}
+                    onReintentar={recargar}
+                    puedeCerrar={puedeBackup}
+                    onObservacionChange={actualizarObservacion}
+                />
+            </div>
 
             <ModalBackups
                 abierto={modalBackups}
@@ -93,6 +99,8 @@ export default function InventariosPage() {
                 sucursalId={sucursalSeleccionada?.id}
                 sucursalNombre={sucursalSeleccionada?.nombre}
                 onBackupAhora={handleBackupAhora}
+                onBackupChange={handleBackupChange}
+                puedeBackup={puedeBackup}
                 cerrando={cerrando}
             />
         </div>

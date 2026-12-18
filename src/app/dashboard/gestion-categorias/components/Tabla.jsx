@@ -12,7 +12,15 @@ const COLORES_ESTADO = {
     inactiva: 'bg-rose-100 text-rose-800 border-rose-300',
 };
 
-const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReactivar }) => {
+const Tabla = ({
+    categorias = [],
+    loading = false,
+    onEditar,
+    onEliminar,
+    onReactivar,
+    puedeEditar = false,
+    puedeEliminar = false,
+}) => {
     const [filtroActivo, setFiltroActivo] = useState('activos');
 
     const categoriasFiltradas = useMemo(() => {
@@ -33,6 +41,8 @@ const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReact
     if (loading && categorias.length === 0) {
         return <LoadingState message="Cargando categorías..." />;
     }
+
+    const sinAcciones = !puedeEditar && !puedeEliminar;
 
     return (
         <motion.div
@@ -95,9 +105,11 @@ const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReact
                             <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider hidden sm:table-cell">
                                 Estado
                             </th>
-                            <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider">
-                                Acciones
-                            </th>
+                            {!sinAcciones && (
+                                <th className="px-1 sm:px-2 py-2 sm:py-3 text-center text-[10px] sm:text-xs font-medium uppercase tracking-wider">
+                                    Acciones
+                                </th>
+                            )}
                         </tr>
                     </thead>
 
@@ -157,40 +169,46 @@ const Tabla = ({ categorias = [], loading = false, onEditar, onEliminar, onReact
                                         </td>
 
                                         {/* Acciones */}
-                                        <td className="px-1 sm:px-2 py-2 sm:py-3 text-center">
-                                            <div className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5">
-                                                <button
-                                                    onClick={() => onEditar(categoria)}
-                                                    className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-200 text-[10px] font-semibold transition-colors w-full sm:w-auto cursor-pointer"
-                                                >
-                                                    <PencilIcon className="h-3 w-3" />
-                                                    <span>Editar</span>
-                                                </button>
+                                        {!sinAcciones && (
+                                            <td className="px-1 sm:px-2 py-2 sm:py-3 text-center">
+                                                <div className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5">
+                                                    {puedeEditar && (
+                                                        <button
+                                                            onClick={() => onEditar(categoria)}
+                                                            className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-200 text-[10px] font-semibold transition-colors w-full sm:w-auto cursor-pointer"
+                                                        >
+                                                            <PencilIcon className="h-3 w-3" />
+                                                            <span>Editar</span>
+                                                        </button>
+                                                    )}
 
-                                                {categoria.activo ? (
-                                                    <button
-                                                        onClick={() => onEliminar(categoria)}
-                                                        className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg bg-rose-100 text-rose-800 hover:bg-rose-200 text-[10px] font-semibold transition-colors w-full sm:w-auto cursor-pointer"
-                                                    >
-                                                        <TrashIcon className="h-3 w-3" />
-                                                        <span>Eliminar</span>
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        onClick={() => onReactivar(categoria)}
-                                                        className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg bg-lime-100 text-lime-800 hover:bg-lime-200 text-[10px] font-semibold transition-colors w-full sm:w-auto cursor-pointer"
-                                                    >
-                                                        <ArrowPathIcon className="h-3 w-3" />
-                                                        <span>Reactivar</span>
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </td>
+                                                    {puedeEliminar && (
+                                                        categoria.activo ? (
+                                                            <button
+                                                                onClick={() => onEliminar(categoria)}
+                                                                className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg bg-rose-100 text-rose-800 hover:bg-rose-200 text-[10px] font-semibold transition-colors w-full sm:w-auto cursor-pointer"
+                                                            >
+                                                                <TrashIcon className="h-3 w-3" />
+                                                                <span>Eliminar</span>
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                onClick={() => onReactivar(categoria)}
+                                                                className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg bg-lime-100 text-lime-800 hover:bg-lime-200 text-[10px] font-semibold transition-colors w-full sm:w-auto cursor-pointer"
+                                                            >
+                                                                <ArrowPathIcon className="h-3 w-3" />
+                                                                <span>Reactivar</span>
+                                                            </button>
+                                                        )
+                                                    )}
+                                                </div>
+                                            </td>
+                                        )}
                                     </motion.tr>
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan="5" className="px-4 py-12">
+                                    <td colSpan={sinAcciones ? 4 : 5} className="px-4 py-12">
                                         <div className="text-center">
                                             <div className="mx-auto w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center mb-3">
                                                 <TagIcon className="h-6 w-6 text-amber-500" />

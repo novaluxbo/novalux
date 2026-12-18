@@ -1,10 +1,16 @@
 // src/app/dashboard/gestion-usuarios/[id]/permisos/page.jsx
 'use client'
 
-import { useState, useEffect, use } from 'react'
+import { useState, useEffect, use, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { usePermisos } from '@/hooks/usePermisos'
 import toast from 'react-hot-toast'
+import { motion } from 'framer-motion'
+import { XCircleIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline'
+import Header from './components/Header'
+import Buscador from './components/Buscador'
+import ModuloPermisos from './components/ModuloPermisos'
+import FooterSticky from './components/FooterSticky'
 
 export default function PermisosUsuarioPage({ params }) {
     const { id } = use(params)
@@ -13,10 +19,12 @@ export default function PermisosUsuarioPage({ params }) {
 
     const [usuario, setUsuario] = useState(null)
     const [permisosPorModulo, setPermisosPorModulo] = useState({})
-    const [estados, setEstados] = useState({})  // { permiso_id: 'heredado' | 'grant' | 'revoke' }
+    const [estados, setEstados] = useState({})
     const [loading, setLoading] = useState(true)
     const [guardando, setGuardando] = useState(false)
     const [error, setError] = useState(null)
+    const [busqueda, setBusqueda] = useState('')
+    const [modulosColapsados, setModulosColapsados] = useState({})
 
     useEffect(() => {
         if (permisosLoading) return
@@ -33,11 +41,10 @@ export default function PermisosUsuarioPage({ params }) {
                 setUsuario(data.usuario)
                 setPermisosPorModulo(data.permisosPorModulo)
 
-                // Inicializar estados
                 const init = {}
                 for (const mod of Object.values(data.permisosPorModulo)) {
                     for (const p of mod) {
-                        init[p.id] = p.estado
+                        init[p.id] = p.estado || 'heredado'
                     }
                 }
                 setEstados(init)
@@ -50,19 +57,14 @@ export default function PermisosUsuarioPage({ params }) {
         cargar()
     }, [id, puede, permisosLoading])
 
-    // Ciclo de estados al clickear: heredado → grant → revoke → heredado
     const ciclar = (permiso) => {
         setEstados(prev => {
-            const actual = prev[permiso.id]
+            const actual = prev[permiso.id] || 'heredado'
             let siguiente
             if (actual === 'heredado') {
                 siguiente = permiso.heredado ? 'revoke' : 'grant'
-            } else if (actual === 'grant') {
-                siguiente = 'heredado'
-            } else if (actual === 'revoke') {
-                siguiente = 'heredado'
             } else {
-                siguiente = permiso.heredado ? 'revoke' : 'grant'
+                siguiente = 'heredado'
             }
             return { ...prev, [permiso.id]: siguiente }
         })
@@ -81,7 +83,6 @@ export default function PermisosUsuarioPage({ params }) {
     const guardar = async () => {
         setGuardando(true)
         try {
-            // Convertir estados a overrides
             const overrides = []
             for (const [permisoId, estado] of Object.entries(estados)) {
                 if (estado === 'grant') {
@@ -109,82 +110,107 @@ export default function PermisosUsuarioPage({ params }) {
         }
     }
 
-    if (permisosLoading || loading) return <div className="p-8">Cargando...</div>
-    if (error) return <div className="p-8 text-red-600">{error}</div>
-    if (!usuario) return null
+    const permisosFiltrados = useMemo(() => {
+        if (!busqueda.trim()) return permisosPorModulo
+        const q = busqueda.toLowerCase()
+        const resultado = {}
+        for (const [modulo, permisos] of Object.entries(permisosPorModulo)) {
+            const filtrados = permisos.filter(p =>
+                p.nombre.toLowerCase().includes(q) ||
+                p.codigo?.toLowerCase().includes(q)
+            )
+            if (filtrados.length > 0) resultado[modulo] = filtrados
+        }
+        return resultado
+    }, [permisosPorModulo, busqueda])
 
+    const totalPermisos = Object.values(permisosPorModulo).reduce((sum, arr) => sum + arr.length, 0)
     const totalOverrides = Object.values(estados).filter(e => e !== 'heredado').length
 
+    if (permisosLoading || loading) {
+        return (
+            <div className="p-3 sm:p-6 w-full">
+                <div className="min-h-[40vh] flex flex-col items-center justify-center bg-white rounded-xl border border-emerald-200">
+                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-emerald-600 mb-3" />
+                    <p className="text-sm text-emerald-800 font-medium">Cargando permisos...</p>
+                </div>
+            </div>
+        )
+    }
+
+    if (error) {
+        return (
+            <div className="p-3 sm:p-6 w-full">
+                <div className="min-h-[40vh] flex items-center justify-center p-4">
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="bg-white rounded-xl shadow-md border border-red-200 p-8 max-w-md text-center"
+                    >
+                        <div className="p-3 bg-red-100 rounded-full w-fit mx-auto mb-3">
+                            <XCircleIcon className="h-8 w-8 text-red-600" />
+                        </div>
+                        <h2 className="text-lg font-bold text-red-800 mb-1">Error</h2>
+                        <p className="text-sm text-red-600 mb-4">{error}</p>
+                        <button
+                            onClick={() => router.push('/dashboard/gestion-usuarios')}
+                            className="px-4 py-2 bg-emerald-700 text-emerald-50 rounded-full text-sm font-semibold hover:bg-emerald-600 transition-colors"
+                        >
+                            Volver a usuarios
+                        </button>
+                    </motion.div>
+                </div>
+            </div>
+        )
+    }
+
+    if (!usuario) return null
+
     return (
-        <div className="p-6 max-w-5xl mx-auto">
-            <div className="flex items-center justify-between mb-6">
-                <div>
-                    <h1 className="text-2xl font-bold">Permisos de {usuario.nombre}</h1>
-                    <p className="text-sm text-gray-600">
-                        Rol: {usuario.roles?.nombre} · {totalOverrides} override(s)
-                    </p>
-                </div>
-                <div className="flex gap-2">
-                    <button
-                        onClick={() => router.push('/dashboard/gestion-usuarios')}
-                        className="px-4 py-2 border rounded hover:bg-gray-50"
-                    >
-                        Cancelar
-                    </button>
-                    <button
-                        onClick={guardar}
-                        disabled={guardando}
-                        className="px-4 py-2 bg-emerald-600 text-white rounded hover:bg-emerald-700 disabled:opacity-50"
-                    >
-                        {guardando ? 'Guardando...' : 'Guardar'}
-                    </button>
+        <div className="h-screen flex flex-col p-3 sm:p-6 pb-0">
+            <Header
+                usuario={usuario}
+                totalOverrides={totalOverrides}
+                guardando={guardando}
+                onGuardar={guardar}
+                onCancelar={() => router.push('/dashboard/gestion-usuarios')}
+            />
+
+            <div className="flex-1 overflow-auto space-y-3 -mx-3 sm:-mx-6 px-3 sm:px-6 py-3">
+                <Buscador busqueda={busqueda} setBusqueda={setBusqueda} />
+
+                <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3 items-start">
+                    {Object.keys(permisosFiltrados).length === 0 && busqueda ? (
+                        <div className="xl:col-span-2 2xl:col-span-3 bg-white rounded-xl shadow-md border border-emerald-200 p-8 text-center text-emerald-600">
+                            <MagnifyingGlassIcon className="h-10 w-10 mx-auto mb-2 text-emerald-300" />
+                            <p className="font-medium">Sin resultados</p>
+                            <p className="text-sm">No se encontraron permisos para "{busqueda}"</p>
+                        </div>
+                    ) : (
+                        Object.entries(permisosFiltrados).map(([modulo, permisos]) => (
+                            <ModuloPermisos
+                                key={modulo}
+                                modulo={modulo}
+                                permisos={permisos}
+                                estados={estados}
+                                colapsado={modulosColapsados[modulo]}
+                                onToggleColapsado={() => setModulosColapsados(prev => ({ ...prev, [modulo]: !prev[modulo] }))}
+                                onResetModulo={() => resetModulo(modulo)}
+                                onCiclar={ciclar}
+                            />
+                        ))
+                    )}
                 </div>
             </div>
 
-            {/* Leyenda */}
-            <div className="mb-4 p-3 bg-gray-50 rounded text-sm flex flex-wrap gap-4">
-                <span>☑ <span className="text-gray-500">Heredado del rol</span></span>
-                <span>✅ <span className="text-green-700">Grant (doy extra)</span></span>
-                <span>🚫 <span className="text-red-700">Revoke (saco)</span></span>
-            </div>
-
-            <div className="space-y-4">
-                {Object.entries(permisosPorModulo).map(([modulo, permisos]) => (
-                    <div key={modulo} className="bg-white rounded-lg shadow">
-                        <div className="p-4 border-b flex items-center justify-between">
-                            <h2 className="font-semibold capitalize">{modulo}</h2>
-                            <button
-                                onClick={() => resetModulo(modulo)}
-                                className="text-xs text-gray-500 hover:text-gray-700"
-                            >
-                                Resetear módulo
-                            </button>
-                        </div>
-                        <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-                            {permisos.map(p => {
-                                const estado = estados[p.id] || 'heredado'
-                                return (
-                                    <button
-                                        key={p.id}
-                                        onClick={() => ciclar(p)}
-                                        className={`flex items-center gap-2 p-2 rounded text-left text-sm ${estado === 'grant' ? 'bg-green-50 border border-green-300' :
-                                            estado === 'revoke' ? 'bg-red-50 border border-red-300' :
-                                                p.heredado ? 'bg-gray-50 border border-gray-200' :
-                                                    'bg-white border border-gray-100'
-                                            }`}
-                                    >
-                                        <span className="text-lg">
-                                            {estado === 'grant' ? '✅' :
-                                                estado === 'revoke' ? '🚫' :
-                                                    p.heredado ? '☑' : '☐'}
-                                        </span>
-                                        <span>{p.nombre}</span>
-                                    </button>
-                                )
-                            })}
-                        </div>
-                    </div>
-                ))}
+            <div className="shrink-0 -mx-3 sm:-mx-6 px-3 sm:px-6 pb-3">
+                <FooterSticky
+                    totalOverrides={totalOverrides}
+                    totalPermisos={totalPermisos}
+                    guardando={guardando}
+                    onGuardar={guardar}
+                    onCancelar={() => router.push('/dashboard/gestion-usuarios')}
+                />
             </div>
         </div>
     )

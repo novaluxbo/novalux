@@ -2,6 +2,7 @@
 "use client"
 
 import { useAuth } from '@/contexts/AuthContext'
+import { usePermisos } from '@/hooks/usePermisos'
 import { useRouter, usePathname } from 'next/navigation'
 import { useCallback, memo, useMemo } from 'react'
 import {
@@ -18,38 +19,34 @@ import {
     PackageSearch,
 } from 'lucide-react'
 
-const ROLES_ALL = ['admin', 'promotor']
-const ROLES_ADMIN = ['admin']
-const ROLES_PROMOTOR = ['promotor']
-
 const menuGroups = [
     {
         id: 'operaciones',
         label: 'Operaciones',
         items: [
-            { id: 'dashboard', name: 'Dashboard', icon: LayoutDashboard, roles: ROLES_ALL, path: '/dashboard' },
-            { id: 'ventas', name: 'Registro de Ventas', icon: ShoppingCart, roles: ROLES_ALL, path: '/dashboard/ventas' },
-            { id: 'clientes', name: 'Cartera de Clientes', icon: Users, roles: ROLES_ALL, path: '/dashboard/clientes' },
-            { id: 'productos', name: 'Cartera de Productos', icon: Package, roles: ROLES_ALL, path: '/dashboard/cartera-productos' },
-            { id: 'inventarios', name: 'Inventarios', icon: PackageSearch, roles: ROLES_ALL, path: '/dashboard/inventarios' },
-            { id: 'traspasos', name: 'Traspaso - Aumentos', icon: ArrowLeftRight, roles: ROLES_ALL, path: '/dashboard/traspasos-aumentos' },
+            { id: 'dashboard', name: 'Dashboard', icon: LayoutDashboard, permiso: null, path: '/dashboard' },
+            { id: 'ventas', name: 'Registro de Ventas', icon: ShoppingCart, permiso: 'ventas.leer', path: '/dashboard/ventas' },
+            { id: 'clientes', name: 'Cartera de Clientes', icon: Users, permiso: 'clientes.leer', path: '/dashboard/clientes' },
+            { id: 'productos', name: 'Cartera de Productos', icon: Package, permiso: 'productos.leer', path: '/dashboard/cartera-productos' },
+            { id: 'inventarios', name: 'Inventarios', icon: PackageSearch, permiso: 'inventarios.leer', path: '/dashboard/inventarios' },
+            { id: 'traspasos', name: 'Traspaso - Aumentos', icon: ArrowLeftRight, permiso: 'traspasos.leer', path: '/dashboard/traspasos-aumentos' },
         ],
     },
     {
         id: 'administracion',
         label: 'Administración',
         items: [
-            { id: 'categorias', name: 'Gestión de Categorías', icon: Tags, roles: ROLES_ADMIN, path: '/dashboard/gestion-categorias' },
-            { id: 'usuarios', name: 'Gestión de Usuarios', icon: UserCog, roles: ROLES_ADMIN, path: '/dashboard/gestion-usuarios' },
-            { id: 'roles', name: 'Roles y permisos', icon: ShieldCheck, roles: ROLES_ADMIN, path: '/dashboard/roles' },
-            { id: 'sucursales', name: 'Gestión de Sucursales', icon: Building2, roles: ROLES_ADMIN, path: '/dashboard/gestion-sucursales' },
+            { id: 'categorias', name: 'Gestión de Categorías', icon: Tags, permiso: 'categorias.leer', path: '/dashboard/gestion-categorias' },
+            { id: 'usuarios', name: 'Gestión de Usuarios', icon: UserCog, permiso: 'usuarios.leer', path: '/dashboard/gestion-usuarios' },
+            { id: 'roles', name: 'Roles y permisos', icon: ShieldCheck, permiso: 'roles.leer', path: '/dashboard/roles' },
+            { id: 'sucursales', name: 'Gestión de Sucursales', icon: Building2, permiso: 'sucursales.leer', path: '/dashboard/gestion-sucursales' },
         ],
     },
     {
         id: 'personal',
         label: 'Personal',
         items: [
-            { id: 'configuracion', name: 'Contraseña', icon: KeyRound, roles: ROLES_PROMOTOR, path: '/dashboard/ajustes-usuario' },
+            { id: 'configuracion', name: 'Contraseña', icon: KeyRound, permiso: null, path: '/dashboard/ajustes-usuario' },
         ],
     },
 ]
@@ -85,7 +82,6 @@ const MenuItem = memo(({ item, isActive, isCollapsed, onClick }) => {
                 <div className="absolute -top-1 -right-1 w-2 h-2 bg-amber-400 rounded-full border border-emerald-900" />
             )}
 
-            {/* Texto: fade 150ms (más suave que 100ms, se ve pulido) */}
             <span
                 className={`
                     font-medium text-sm whitespace-nowrap
@@ -121,21 +117,22 @@ GroupLabel.displayName = 'GroupLabel'
 
 export default function NavigationMenu({ isCollapsed }) {
     const { user } = useAuth()
+    const { puede } = usePermisos()
     const router = useRouter()
     const pathname = usePathname()
 
-    const rolNombre = user?.roles?.nombre?.toLowerCase() || null
-
     const filteredGroups = useMemo(() => {
-        if (!rolNombre) return []
-
         return menuGroups
             .map(group => ({
                 ...group,
-                items: group.items.filter(item => item.roles.includes(rolNombre)),
+                items: group.items.filter(item => {
+                    // Si no tiene permiso definido, es público (ej: Dashboard, Contraseña)
+                    if (!item.permiso) return true
+                    return puede(item.permiso)
+                }),
             }))
             .filter(group => group.items.length > 0)
-    }, [rolNombre])
+    }, [puede])
 
     const isActive = useCallback((path) => {
         if (!pathname) return false
